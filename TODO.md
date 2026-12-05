@@ -26,4 +26,4 @@
 
 - [x] Verify the page through the managed Preview at desktop and mobile widths.
 - [x] Run lint/build checks and resolve actionable diagnostics.
-- [ ] Commit and push the landing-page implementation to `origin/main`.
+- [x] Commit and push the landing-page implementation to `origin/main`.

@@ -90,7 +90,7 @@ See [docs/Setup.md](docs/Setup.md) for the full setup guide. The product and tec
 
 ## Current build status
 
-The first milestone is a polished responsive landing page. It explains the problem, audience, workflow, features, trust model and project documentation, with a product preview that makes the future dashboard concrete without pretending it is already functional. The main wallet dashboard is intentionally the next build phase.
+The first milestone is a polished responsive landing page plus the first working dashboard slice. The `/app` route now shows the runway overview with demo data, and `/app/spend-order` shows an explainable asset ranking. Wallet connection, live CoinGecko data and transaction signing remain intentionally deferred to the next integration phase.
 
 ## Documentation map
 

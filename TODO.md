@@ -27,3 +27,24 @@
 - [x] Verify the page through the managed Preview at desktop and mobile widths.
 - [x] Run lint/build checks and resolve actionable diagnostics.
 - [x] Commit and push the landing-page implementation to `origin/main`.
+
+# Spendable Dashboard TODO
+
+## Runway overview
+
+- [x] Build `/app` as a responsive dashboard overview with a calm, decision-first layout.
+- [x] Add clearly labelled demo-wallet state, data freshness, estimated runway, wallet value and monthly budget metrics.
+- [x] Add the projected-balance runway chart with 30-day, 60-day and 90-day range controls.
+- [x] Add the recommended next action, planned-expense preview and spend-order preview.
+
+## Spend-order view
+
+- [x] Build `/app/spend-order` with a recommendation summary and ranked asset cards.
+- [x] Show each asset's value, wallet share, liquidity, volatility, recommendation and plain-language reason.
+- [x] Add working asset filters for all assets and stable-only assets.
+
+## Dashboard boundaries and verification
+
+- [x] Keep wallet connection, live CoinGecko data and signing explicitly deferred; use only labelled preview data in this milestone.
+- [x] Verify `/app` and `/app/spend-order` at desktop and mobile widths.
+- [x] Run type/build checks and push the dashboard milestone to `origin/main`.

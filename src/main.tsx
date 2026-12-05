@@ -23,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react'
 import './styles.css'
+import { DashboardApp } from './dashboard'
 
 const features = [
   {
@@ -90,7 +91,7 @@ function App() {
           <a href="#features" onClick={closeMenu}>Features</a>
           <a href="#trust" onClick={closeMenu}>Why trust it</a>
           <a href="#docs" onClick={closeMenu}>Docs</a>
-          <a className="nav-cta" href="#join" onClick={closeMenu}>Join the waitlist <ArrowRight size={15} /></a>
+          <a className="nav-cta" href="/app" onClick={closeMenu}>Open the dashboard <ArrowRight size={15} /></a>
         </nav>
         <button className="menu-toggle" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMenuOpen(!menuOpen)}>
           {menuOpen ? <X size={22} /> : <Menu size={22} />}
@@ -104,7 +105,7 @@ function App() {
             <h1>Make your wallet useful <em>in real life.</em></h1>
             <p className="hero-lede">Spendable turns a Solana wallet into a practical spending plan — so you know what you can afford, what to use next and how long it will last.</p>
             <div className="hero-actions">
-              <a className="button button--primary" href="#join">Join the waitlist <ArrowRight size={17} /></a>
+              <a className="button button--primary" href="/app">Open the dashboard <ArrowRight size={17} /></a>
               <a className="text-link" href="#how-it-works">See how it works <ArrowDownRight size={16} /></a>
             </div>
             <div className="hero-note"><ShieldCheck size={16} /> Read-only by default. You approve every transaction.</div>
@@ -159,7 +160,7 @@ function App() {
 
         <section className="docs-section section-wrap" id="docs"><div className="docs-heading"><div><div className="eyebrow">Open by default</div><h2>See how it is being built.</h2></div><p>The product docs are part of the product. Start with the idea, follow the architecture and then run it yourself.</p></div><div className="docs-grid">{docs.map(([title, file, copy, href]) => <a className="doc-card" href={href} target="_blank" rel="noreferrer" key={file}><div className="doc-icon"><FileText size={17} /></div><div><strong>{title}</strong><span>{copy}</span></div><MoveUpRight size={15} /></a>)}</div></section>
 
-        <section className="join-section section-wrap" id="join"><div className="join-card"><div className="join-orbit join-orbit--one" /><div className="join-orbit join-orbit--two" /><div className="eyebrow eyebrow--light"><span className="eyebrow-dot" /> Dashboard coming next</div><h2>The next useful thing in your wallet.</h2><p>Spendable is starting with the question that matters: what can I actually do with what I hold?</p><a className="button button--light" href="mailto:hello@spendable.local">Join the waitlist <ArrowRight size={17} /></a><span className="join-footnote">No financial advice. No custody. No noise.</span></div></section>
+        <section className="join-section section-wrap" id="join"><div className="join-card"><div className="join-orbit join-orbit--one" /><div className="join-orbit join-orbit--two" /><div className="eyebrow eyebrow--light"><span className="eyebrow-dot" /> First dashboard slice is live</div><h2>The next useful thing in your wallet.</h2><p>Start with the question that matters: what can I actually do with what I hold?</p><a className="button button--light" href="/app">Open the dashboard <ArrowRight size={17} /></a><span className="join-footnote">No financial advice. No custody. No noise.</span></div></section>
       </main>
 
       <footer className="site-footer section-wrap"><a className="brand" href="#top"><span className="brand-mark"><span /></span><span>spendable</span></a><span className="footer-copy">A calmer way to use a crypto wallet.</span><div className="footer-right"><span>Built on Solana · Powered by CoinGecko</span><a href="https://github.com/Abbagigo13/spendable" target="_blank" rel="noreferrer" aria-label="Spendable on GitHub"><GitBranch size={17} /></a></div></footer>
@@ -177,4 +178,4 @@ function TrustItem({ icon: Icon, title, copy }: { icon: typeof LockKeyhole; titl
 
 export default App
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(window.location.pathname.startsWith('/app') ? <DashboardApp /> : <App />)

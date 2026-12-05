@@ -1,0 +1,152 @@
+import { useState } from 'react'
+import {
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  BarChart3,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  CircleDollarSign,
+  Clock3,
+  Compass,
+  ExternalLink,
+  Gauge,
+  Layers3,
+  Menu,
+  RefreshCw,
+  ReceiptText,
+  SlidersHorizontal,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+  X,
+} from 'lucide-react'
+
+const spendOrder = [
+  {
+    rank: '01',
+    symbol: 'USDC',
+    name: 'USD Coin',
+    value: '€900.00',
+    percentage: '37.0%',
+    action: 'Use first',
+    reason: 'Stable value and deep liquidity make this the cleanest asset for your next expense.',
+    liquidity: 'Very high',
+    liquidityWidth: '96%',
+    volatility: 'Low',
+    volatilityTone: 'low',
+    tone: 'stable',
+  },
+  {
+    rank: '02',
+    symbol: 'SOL',
+    name: 'Solana',
+    value: '€840.20',
+    percentage: '34.6%',
+    action: 'Use after USDC',
+    reason: 'Liquid enough for everyday spending, but its price movement can change your runway.',
+    liquidity: 'High',
+    liquidityWidth: '78%',
+    volatility: 'Medium',
+    volatilityTone: 'medium',
+    tone: 'sol',
+  },
+  {
+    rank: '03',
+    symbol: 'JUP',
+    name: 'Jupiter',
+    value: '€502.60',
+    percentage: '20.7%',
+    action: 'Hold for now',
+    reason: 'A meaningful unrealised gain is better preserved until a planned expense needs it.',
+    liquidity: 'Medium',
+    liquidityWidth: '54%',
+    volatility: 'Medium',
+    volatilityTone: 'medium',
+    tone: 'jup',
+  },
+  {
+    rank: '04',
+    symbol: 'BONK',
+    name: 'Bonk',
+    value: '€188.00',
+    percentage: '7.7%',
+    action: 'Avoid selling',
+    reason: 'Lower liquidity and higher volatility could create unnecessary price impact.',
+    liquidity: 'Low',
+    liquidityWidth: '29%',
+    volatility: 'High',
+    volatilityTone: 'high',
+    tone: 'bonk',
+  },
+]
+
+const expenses = [
+  { label: 'Rent', date: '12 Dec', amount: '€900', asset: 'USDC', tone: 'stable' },
+  { label: 'Groceries', date: '15 Dec', amount: '€140', asset: 'USDC', tone: 'stable' },
+  { label: 'Internet', date: '18 Dec', amount: '€42', asset: 'SOL', tone: 'sol' },
+]
+
+export function DashboardApp() {
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const isSpendOrder = window.location.pathname.includes('spend-order')
+
+  return (
+    <div className="dashboard-shell">
+      <aside className={mobileOpen ? 'dashboard-sidebar dashboard-sidebar--open' : 'dashboard-sidebar'}>
+        <div className="dashboard-brand-row"><a className="brand" href="/" aria-label="Back to Spendable home"><span className="brand-mark"><span /></span><span>spendable</span></a><button className="sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Close dashboard navigation"><X size={18} /></button></div>
+        <div className="demo-badge"><span /> Demo wallet · read-only</div>
+        <nav className="dashboard-nav" aria-label="Dashboard navigation">
+          <span className="dashboard-nav-label">Workspace</span>
+          <a className={!isSpendOrder ? 'dashboard-nav-item dashboard-nav-item--active' : 'dashboard-nav-item'} href="/app"><Layers3 size={16} /> Overview</a>
+          <a className={isSpendOrder ? 'dashboard-nav-item dashboard-nav-item--active' : 'dashboard-nav-item'} href="/app/spend-order"><Compass size={16} /> Spend order</a>
+          <a className="dashboard-nav-item dashboard-nav-item--muted" href="/app"><ReceiptText size={16} /> Expenses <span className="coming-pill">Soon</span></a>
+          <a className="dashboard-nav-item dashboard-nav-item--muted" href="/app"><BarChart3 size={16} /> Scenarios <span className="coming-pill">Soon</span></a>
+          <span className="dashboard-nav-label dashboard-nav-label--lower">Account</span>
+          <a className="dashboard-nav-item dashboard-nav-item--muted" href="/app"><SlidersHorizontal size={16} /> Settings</a>
+        </nav>
+        <div className="sidebar-bottom"><div className="sidebar-help"><CircleAlert size={16} /><div><strong>Built for decisions</strong><span>Not a trading terminal.</span></div></div><a className="back-home" href="/"><ArrowRight size={14} /> Back to landing page</a></div>
+      </aside>
+      {mobileOpen && <button className="sidebar-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation overlay" />}
+      <main className="dashboard-main">
+        <header className="dashboard-topbar"><button className="dashboard-menu" onClick={() => setMobileOpen(true)} aria-label="Open dashboard navigation"><Menu size={20} /></button><div className="dashboard-breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{isSpendOrder ? 'Spend order' : 'Overview'}</strong></div><div className="topbar-actions"><span className="data-freshness"><span /> Data synced 2m ago</span><button className="wallet-chip"><span className="wallet-chip-icon">◎</span><span>7xK...3pD</span><ChevronRight size={13} /></button></div></header>
+        {isSpendOrder ? <SpendOrderView /> : <RunwayView />}
+      </main>
+    </div>
+  )
+}
+
+function RunwayView() {
+  const [range, setRange] = useState('90 days')
+  return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> Wednesday, 04 December</div><h1>Your wallet, made <em>legible.</em></h1><p>Here is the decision-ready view of your crypto spending plan.</p></div><span className="preview-label"><span /> Preview data</span></div>
+    <div className="dashboard-metrics"><DashboardMetric label="Estimated runway" value="41" suffix="days" note="6 days if SOL falls 20%" tone="green" icon={Gauge} /><DashboardMetric label="Wallet value" value="€2,430" suffix=".80" note="Across 4 supported assets" icon={Wallet} /><DashboardMetric label="Monthly budget" value="€1,200" suffix="" note="€39.42 per day" icon={CalendarDays} /></div>
+    <div className="dashboard-primary-grid"><section className="dashboard-card runway-card"><div className="card-header"><div><span className="card-kicker">Wallet runway</span><h2>Your projected balance</h2></div><div className="range-switcher" aria-label="Runway range">{['30 days', '60 days', '90 days'].map(option => <button className={range === option ? 'range-button range-button--active' : 'range-button'} key={option} onClick={() => setRange(option)}>{option.replace(' days', 'd')}</button>)}</div></div><div className="runway-chart-large"><div className="chart-y-labels"><span>€2.4k</span><span>€1.6k</span><span>€800</span><span>€0</span></div><div className="large-chart-area"><div className="large-chart-grid"><i /><i /><i /><i /></div><svg viewBox="0 0 800 250" preserveAspectRatio="none" role="img" aria-label={`Projected wallet balance for ${range}`}><path className="large-chart-fill" d="M0,20 C70,24 105,38 160,49 S245,70 305,86 S395,113 455,134 S550,165 620,194 S730,225 800,236 L800,250 L0,250 Z" /><path className="large-chart-line" d="M0,20 C70,24 105,38 160,49 S245,70 305,86 S395,113 455,134 S550,165 620,194 S730,225 800,236" /><circle cx="0" cy="20" r="5" className="chart-point" /><circle cx="800" cy="236" r="5" className="chart-point chart-point--end" /></svg><div className="large-chart-x"><span>Today</span><span>30 days</span><span>60 days</span><span>90 days</span></div></div></div><div className="chart-footnote"><span><i className="dot dot--green" /> Base plan</span><span><i className="dot dot--muted" /> Based on €1,200 monthly budget</span><button><RefreshCw size={13} /> Refresh data</button></div></section><RecommendationCard /></div>
+    <div className="dashboard-secondary-grid"><section className="dashboard-card expenses-card"><div className="card-header"><div><span className="card-kicker">Coming up</span><h2>Planned expenses</h2></div><a className="card-link" href="/app">Manage <ArrowRight size={14} /></a></div><div className="expense-list">{expenses.map(expense => <div className="expense-row" key={expense.label}><div className={`expense-icon expense-icon--${expense.tone}`}><ReceiptText size={15} /></div><div className="expense-name"><strong>{expense.label}</strong><span>{expense.date} · planned</span></div><div className="expense-amount"><strong>{expense.amount}</strong><span>{expense.asset}</span></div></div>)}</div><button className="add-expense"><span>+</span> Add an expense <span className="soon-text">Available in the next build</span></button></section><section className="dashboard-card order-preview-card"><div className="card-header"><div><span className="card-kicker">The decision layer</span><h2>Spend order</h2></div><a className="card-link" href="/app/spend-order">View all <ArrowRight size={14} /></a></div><p className="card-lede">Which asset should cover the next expense?</p><div className="order-mini-list">{spendOrder.slice(0, 3).map(asset => <div className="order-mini-row" key={asset.symbol}><span className={`asset-token asset-token--${asset.tone}`}>{asset.symbol.slice(0, 1)}</span><div><strong>{asset.symbol}</strong><span>{asset.action}</span></div><span className="order-mini-value">{asset.value}</span><ChevronRight size={14} /></div>)}</div></section></div>
+    <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>Preview data is for product demonstration. Connect a wallet in the next build to see your own holdings.</span><a href="/">Learn about the data model <ExternalLink size={13} /></a></div>
+  </div>
+}
+
+function SpendOrderView() {
+  const [filter, setFilter] = useState('All assets')
+  const visibleAssets = filter === 'Stable only' ? spendOrder.filter(asset => asset.tone === 'stable') : spendOrder
+  return <div className="dashboard-content"><div className="dashboard-heading dashboard-heading--order"><div><div className="eyebrow"><span className="eyebrow-dot" /> Spend order</div><h1>What to use <em>next.</em></h1><p>Ranked for everyday spending, not for trading.</p></div><div className="order-heading-actions"><button className="filter-button"><SlidersHorizontal size={15} /> Filters</button><span className="preview-label"><span /> Preview data</span></div></div>
+    <section className="order-summary"><div className="order-summary-copy"><span className="card-kicker">Recommended starting point</span><h2>Use <strong>USDC</strong> for the next expense.</h2><p>It covers your upcoming rent with deep liquidity and no expected price impact. Keep SOL available for expenses after your stable balance is used.</p><div className="recommendation-tags"><span><Check size={13} /> High liquidity</span><span><Check size={13} /> Stable value</span><span><Check size={13} /> €900 available</span></div></div><div className="order-summary-stat"><span>Wallet value</span><strong>€2,430<small>.80</small></strong><span className="stat-note"><TrendingUp size={13} /> +8.2% this month</span></div></section>
+    <div className="order-toolbar"><div><span className="toolbar-count">4 assets analyzed</span><span className="toolbar-muted">· Updated 2m ago</span></div><div className="toolbar-controls"><button className={filter === 'All assets' ? 'filter-chip filter-chip--active' : 'filter-chip'} onClick={() => setFilter('All assets')}>All assets</button><button className={filter === 'Stable only' ? 'filter-chip filter-chip--active' : 'filter-chip'} onClick={() => setFilter('Stable only')}>Stable only</button></div></div>
+    <div className="order-list">{visibleAssets.map(asset => <AssetDecisionCard asset={asset} key={asset.symbol} />)}</div>
+    <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>The ranking is a transparent heuristic using liquidity, volatility, value and unrealised PnL. It is not financial advice.</span><a href="/">How the ranking works <ExternalLink size={13} /></a></div>
+  </div>
+}
+
+function DashboardMetric({ label, value, suffix, note, tone, icon: Icon }: { label: string; value: string; suffix: string; note: string; tone?: string; icon: typeof Gauge }) {
+  return <div className={tone ? `dashboard-metric dashboard-metric--${tone}` : 'dashboard-metric'}><div className="metric-icon"><Icon size={16} /></div><span>{label}</span><strong>{value}<small>{suffix}</small></strong><div className={note.includes('falls') ? 'metric-note metric-note--down' : 'metric-note'}>{note.includes('falls') && <ArrowDownRight size={13} />}{note}</div></div>
+}
+
+function RecommendationCard() {
+  return <section className="dashboard-card recommendation-card"><div className="rec-kicker"><CircleDollarSign size={15} /> Recommended next action</div><h2>Use USDC for rent.</h2><p>It covers 75% of your next planned expense without exposing your more volatile assets.</p><div className="recommendation-checks"><span><Check size={14} /> High liquidity</span><span><Check size={14} /> No expected price impact</span><span><Check size={14} /> Preserves SOL runway</span></div><a href="/app/spend-order" className="recommendation-link">See why <ArrowRight size={14} /></a></section>
+}
+
+function AssetDecisionCard({ asset }: { asset: typeof spendOrder[number] }) {
+  return <article className="asset-decision-card"><div className="decision-rank">{asset.rank}</div><div className={`decision-token asset-token asset-token--${asset.tone}`}>{asset.symbol.slice(0, 1)}</div><div className="decision-main"><div className="decision-title"><div><strong>{asset.symbol}</strong><span>{asset.name}</span></div><span className={`decision-action decision-action--${asset.volatilityTone}`}>{asset.action}</span></div><p>{asset.reason}</p><div className="decision-signals"><div className="signal"><span>Value</span><strong>{asset.value}</strong><small>{asset.percentage} of wallet</small></div><div className="signal signal--wide"><span>Liquidity</span><div className="signal-bar"><i style={{ width: asset.liquidityWidth }} /></div><strong>{asset.liquidity}</strong></div><div className="signal"><span>Volatility</span><strong className={`volatility-${asset.volatilityTone}`}>{asset.volatility}</strong><small>30-day view</small></div></div></div><button className="decision-detail" aria-label={`Open details for ${asset.symbol}`}><ArrowUpRight size={16} /></button></article>
+}

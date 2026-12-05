@@ -88,6 +88,10 @@ npm run dev
 
 See [docs/Setup.md](docs/Setup.md) for the full setup guide. The product and technical decisions are documented in the files below.
 
+## Current build status
+
+The first milestone is a polished responsive landing page. It explains the problem, audience, workflow, features, trust model and project documentation, with a product preview that makes the future dashboard concrete without pretending it is already functional. The main wallet dashboard is intentionally the next build phase.
+
 ## Documentation map
 
 - [Product requirements](docs/PRD.md)

@@ -2,7 +2,7 @@
 
 ## CoinGecko
 
-CoinGecko is a core product dependency. Use it for supported token prices, historical market context, liquidity and other approved endpoints needed by the runway and spend-order features. Normalise upstream responses before they reach the UI. Attribute CoinGecko wherever its data is displayed and respect plan limits, caching and terms.
+CoinGecko is a core product dependency. Spendable exposes `GET /api/coingecko/prices` as a server-side boundary for supported token prices. It validates the requested IDs and currencies, normalises the response, caches successful responses briefly and never sends `COINGECKO_API_KEY` to the browser. Development uses the same handler through Vite middleware; production runs it in the Node server container. Use the route for runway and spend-order features, attribute CoinGecko wherever its data is displayed and respect plan limits, caching and terms.
 
 ## Solana wallet
 

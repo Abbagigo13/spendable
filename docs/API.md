@@ -10,6 +10,36 @@ The API is an internal application API. It protects upstream credentials, normal
 - All responses that contain market data include `fetchedAt` and `sources`.
 - Never return upstream API keys or raw secrets.
 
+## `GET /api/coingecko/prices`
+
+Fetches a validated set of CoinGecko spot prices through the Spendable server. The browser calls this application route; the CoinGecko key remains server-side in `COINGECKO_API_KEY`.
+
+Query parameters:
+
+- `ids` — comma-separated CoinGecko IDs, for example `solana,usd-coin`.
+- `vs_currencies` — comma-separated fiat or crypto currencies, defaulting to `usd`.
+
+Example response:
+
+```json
+{
+  "data": [
+    {
+      "id": "solana",
+      "prices": { "eur": 182.4 },
+      "change24h": { "eur": 2.1 },
+      "lastUpdatedAt": "2026-12-06T08:00:00.000Z"
+    }
+  ],
+  "fetchedAt": "2026-12-06T08:00:02.000Z",
+  "staleAt": "2026-12-06T08:00:32.000Z",
+  "sources": ["CoinGecko"],
+  "cached": false
+}
+```
+
+The route validates IDs and currencies, limits batch size, times out upstream requests after eight seconds and keeps a short server-side cache. It returns `COINGECKO_NOT_CONFIGURED`, `INVALID_PARAMETER` or `UPSTREAM_UNAVAILABLE` errors without exposing upstream response details or secrets.
+
 ## `GET /api/wallet/:address`
 
 Returns a normalised wallet snapshot for the Solana network.

@@ -4,7 +4,7 @@
 
 - [x] Build a responsive landing page with a calm personal-finance visual identity rather than a speculative crypto aesthetic.
 - [x] Add responsive navigation, mobile layouts, accessible interactions, hover states and clear calls to action.
-- [x] Keep the main dashboard explicitly deferred and do not imply that it is already available.
+- [x] Deliver the main dashboard as a follow-on product surface with a clearly labelled preview state.
 
 ## Hero, problem, solution and audience
 
@@ -45,6 +45,13 @@
 
 ## Dashboard boundaries and verification
 
-- [x] Keep wallet connection, live CoinGecko data and signing explicitly deferred; use only labelled preview data in this milestone.
+- [x] Keep wallet connection, live wallet data and transaction signing explicitly deferred; the dashboard continues to use labelled preview data while the server-side market-data route is integrated.
 - [x] Verify `/app` and `/app/spend-order` at desktop and mobile widths.
 - [x] Run type/build checks and push the dashboard milestone to `origin/main`.
+
+## Server-side CoinGecko route
+
+- [x] Enable the server capability and add a production Node runtime without exposing secrets to the browser.
+- [x] Add `GET /api/coingecko/prices` with validated CoinGecko IDs/currencies, short server-side caching, timeout handling and stable application errors.
+- [x] Document the route schema, secret boundary and CoinGecko attribution requirements.
+- [ ] Connect the runway and spend-order dashboard to live API responses after the Solana wallet data service is available.

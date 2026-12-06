@@ -92,7 +92,7 @@ Use short server-side caching for expensive market-data requests. Return `fetche
 
 ## 8. Deployment
 
-The app can deploy to a serverless Next.js host. CoinGecko API calls must run in server-side routes or server actions. Environment variables belong in the host secret manager. Preview mode may use static fixtures, but production wallet data must come from live services.
+The app deploys as a server-capable Node runtime using the project Dockerfile. CoinGecko API calls run in the server-side route under `/api/coingecko/prices`, and environment variables belong in the host secret manager. Preview mode may use static fixtures, but production wallet data must come from live services.
 
 ## 9. Failure boundaries
 

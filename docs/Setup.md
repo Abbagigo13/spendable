@@ -26,7 +26,7 @@ NEXT_PUBLIC_SOLANA_NETWORK=devnet
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-Only variables prefixed with `NEXT_PUBLIC_` may be exposed to the browser. Never place `COINGECKO_API_KEY` in a public variable.
+`COINGECKO_API_KEY` is consumed only by the Node server and must never use a `VITE_` or other browser-exposed prefix. The browser calls `/api/coingecko/prices` on the same origin.
 
 ## Run locally
 
@@ -34,7 +34,13 @@ Only variables prefixed with `NEXT_PUBLIC_` may be exposed to the browser. Never
 npm run dev
 ```
 
-Open `http://localhost:3000`. Preview mode should be available without a wallet so the main product can be evaluated before credentials are configured.
+Open `http://localhost:3000`. The local Vite middleware loads `COINGECKO_API_KEY` from `.env.local` for server-side requests, while preview mode remains available without a wallet.
+
+Test the route directly with:
+
+```bash
+curl "http://localhost:3000/api/coingecko/prices?ids=solana,usd-coin&vs_currencies=usd,eur"
+```
 
 ## Test modes
 
@@ -47,15 +53,14 @@ Never use a real private key in environment variables or test fixtures.
 ## Quality commands
 
 ```bash
-npm run lint
-npm run typecheck
-npm test
+npm run check
 npm run build
 ```
 
 ## Deployment checklist
 
 - Configure secrets in the host secret manager.
+- Enable the server capability and deploy the committed `Dockerfile`.
 - Set the production app URL.
 - Verify server-side CoinGecko requests.
 - Test wallet connection on the deployed origin.

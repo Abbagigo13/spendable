@@ -90,7 +90,7 @@ See [docs/Setup.md](docs/Setup.md) for the full setup guide. The product and tec
 
 ## Current build status
 
-The first milestone is a polished responsive landing page plus the first working dashboard slice. The `/app` route now shows the runway overview with demo data, and `/app/spend-order` shows an explainable asset ranking. Wallet connection, live CoinGecko data and transaction signing remain intentionally deferred to the next integration phase.
+The first milestone is a polished responsive landing page plus the first working dashboard slice. The `/app` route now shows the runway overview with demo data, and `/app/spend-order` shows an explainable asset ranking. A secure server-side `/api/coingecko/prices` route is now available with short caching and stable errors. Wallet connection, live wallet data and transaction signing remain intentionally deferred while the dashboard is wired to live services.
 
 ## Documentation map
 

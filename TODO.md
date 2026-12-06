@@ -54,4 +54,5 @@
 - [x] Enable the server capability and add a production Node runtime without exposing secrets to the browser.
 - [x] Add `GET /api/coingecko/prices` with validated CoinGecko IDs/currencies, short server-side caching, timeout handling and stable application errors.
 - [x] Document the route schema, secret boundary and CoinGecko attribution requirements.
-- [ ] Connect the runway and spend-order dashboard to live API responses after the Solana wallet data service is available.
+- [x] Connect the runway and spend-order dashboard to live CoinGecko API responses while retaining demo wallet balances until the Solana wallet data service is available.
+- [ ] Add read-only Solana wallet connection and replace preview holdings with live wallet data.

@@ -40,6 +40,21 @@ Example response:
 
 The route validates IDs and currencies, limits batch size, times out upstream requests after eight seconds and keeps a short server-side cache. It returns `COINGECKO_NOT_CONFIGURED`, `INVALID_PARAMETER` or `UPSTREAM_UNAVAILABLE` errors without exposing upstream response details or secrets.
 
+## `GET /api/solana/wallet/:address`
+
+Returns a read-only wallet snapshot from Solana RPC. The route validates the public address, fetches native SOL and parsed SPL token accounts, and never requests a signature or private wallet material.
+
+```json
+{
+  "address": "<public-solana-address>",
+  "network": "mainnet-beta",
+  "sol": { "symbol": "SOL", "mint": "native", "quantity": 1.25, "lamports": 1250000000 },
+  "tokens": [],
+  "fetchedAt": "2026-12-06T08:00:00.000Z",
+  "sources": ["Solana RPC"]
+}
+```
+
 ## `GET /api/wallet/:address`
 
 Returns a normalised wallet snapshot for the Solana network.

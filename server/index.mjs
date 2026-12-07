@@ -3,6 +3,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { handleCoinGeckoRequest } from './coingecko.mjs'
+import { handleSolanaWalletRequest } from './solana.mjs'
 
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const distRoot = resolve(projectRoot, 'dist')
@@ -88,6 +89,12 @@ const server = createServer(async (request, response) => {
 
   if (pathname === '/api/coingecko/prices') {
     await handleCoinGeckoRequest(request, response)
+    return
+  }
+
+  const walletMatch = pathname.match(/^\/api\/solana\/wallet\/([^/]+)$/)
+  if (walletMatch) {
+    await handleSolanaWalletRequest(request, response, decodeURIComponent(walletMatch[1]))
     return
   }
 

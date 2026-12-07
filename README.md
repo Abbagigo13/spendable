@@ -90,7 +90,7 @@ See [docs/Setup.md](docs/Setup.md) for the full setup guide. The product and tec
 
 ## Current build status
 
-The first milestone is a polished responsive landing page plus the first working dashboard slice. The `/app` route now shows the runway overview with live CoinGecko market prices and demo wallet values, and `/app/spend-order` shows an explainable asset ranking with live price metadata. Wallet connection, live wallet balances and transaction signing remain intentionally deferred until the Solana data service is added.
+The current build includes a polished responsive landing page, a runway overview at `/app`, an explainable spend-order view at `/app/spend-order`, live CoinGecko market prices and a read-only Phantom-compatible Solana connection. The connected snapshot includes live SOL and SPL account data; unsupported asset valuation and runway calculations remain explicitly labelled preview data. Transaction signing is not implemented.
 
 ## Documentation map
 

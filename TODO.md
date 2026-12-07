@@ -45,7 +45,7 @@
 
 ## Dashboard boundaries and verification
 
-- [x] Keep wallet connection, live wallet data and transaction signing explicitly deferred; the dashboard continues to use labelled preview data while the server-side market-data route is integrated.
+- [x] Keep transaction signing explicitly deferred; the dashboard connects read-only and labels partial live wallet data alongside preview calculations.
 - [x] Verify `/app` and `/app/spend-order` at desktop and mobile widths.
 - [x] Run type/build checks and push the dashboard milestone to `origin/main`.
 
@@ -55,4 +55,11 @@
 - [x] Add `GET /api/coingecko/prices` with validated CoinGecko IDs/currencies, short server-side caching, timeout handling and stable application errors.
 - [x] Document the route schema, secret boundary and CoinGecko attribution requirements.
 - [x] Connect the runway and spend-order dashboard to live CoinGecko API responses while retaining demo wallet balances until the Solana wallet data service is available.
-- [ ] Add read-only Solana wallet connection and replace preview holdings with live wallet data.
+## Read-only Solana wallet
+
+- [x] Add server-side Solana RPC wallet snapshot route.
+- [x] Add Phantom-compatible read-only connect and disconnect flow.
+- [x] Show live SOL balance, network and SPL account count.
+- [x] Keep unsupported asset values and runway calculations explicitly marked as preview data.
+- [ ] Add token metadata and fiat valuation reconciliation.
+- [ ] Add wallet-aware runway calculations.

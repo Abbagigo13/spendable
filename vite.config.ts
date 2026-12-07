@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { handleCoinGeckoRequest, type SpendableRequest, type SpendableResponse } from './server/coingecko.mjs'
+import { handleSolanaWalletRequest, type SolanaRequest, type SolanaResponse } from './server/solana.mjs'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
@@ -20,8 +21,13 @@ export default defineConfig(({ mode }) => {
         configureServer(server) {
           server.middlewares.use(async (request, response, next) => {
             const pathname = new URL((request as { url?: string }).url || '/', 'http://spendable.local').pathname
-            if (pathname !== '/api/coingecko/prices') {
+            const walletMatch = pathname.match(/^\/api\/solana\/wallet\/([^/]+)$/)
+            if (pathname !== '/api/coingecko/prices' && !walletMatch) {
               next()
+              return
+            }
+            if (walletMatch) {
+              await handleSolanaWalletRequest(request as unknown as SolanaRequest, response as unknown as SolanaResponse, decodeURIComponent(walletMatch[1]))
               return
             }
             await handleCoinGeckoRequest(request as unknown as SpendableRequest, response as unknown as SpendableResponse)

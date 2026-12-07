@@ -21,12 +21,14 @@ cp .env.example .env.local
 
 ```bash
 COINGECKO_API_KEY=
-SOLANA_RPC_URL=https://api.devnet.solana.com
-NEXT_PUBLIC_SOLANA_NETWORK=devnet
+SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
+NEXT_PUBLIC_SOLANA_NETWORK=mainnet-beta
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
 `COINGECKO_API_KEY` is consumed only by the Node server and must never use a `VITE_` or other browser-exposed prefix. The browser calls `/api/coingecko/prices` on the same origin.
+
+For live read-only wallet testing, install the Phantom browser extension. Spendable asks Phantom only for a public address and fetches SOL and SPL balances through the server. It does not handle seed phrases, private keys or transaction signing. Use a devnet RPC URL and `NEXT_PUBLIC_SOLANA_NETWORK=devnet` when testing with non-production funds.
 
 ## Run locally
 

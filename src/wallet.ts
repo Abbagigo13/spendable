@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useState } from 'react'
+
+export type WalletSnapshot = {
+  address: string
+  network: string
+  sol: { symbol: string; mint: string; quantity: number; lamports: number }
+  tokens: Array<{ mint: string; quantity: string; rawQuantity: string; decimals: number }>
+  fetchedAt: string
+  sources: string[]
+}
+
+type WalletProvider = {
+  isPhantom?: boolean
+  isConnected?: boolean
+  publicKey?: { toString(): string }
+  connect(): Promise<{ publicKey?: { toString(): string }}>
+  disconnect(): Promise<void>
+  on?(event: string, handler: (publicKey?: { toString(): string } | null) => void): void
+  removeListener?(event: string, handler: (publicKey?: { toString(): string } | null) => void): void
+}
+
+type WalletState = {
+  providerAvailable: boolean
+  address: string | null
+  snapshot: WalletSnapshot | null
+  connecting: boolean
+  loading: boolean
+  error: string | null
+  connect: () => Promise<void>
+  disconnect: () => Promise<void>
+  refresh: () => Promise<void>
+}
+
+function getProvider() {
+  if (typeof window === 'undefined') return null
+  return (window as Window & { solana?: WalletProvider }).solana || null
+}
+
+async function fetchSnapshot(address: string, signal?: AbortSignal) {
+  const response = await fetch(`/api/solana/wallet/${encodeURIComponent(address)}`, { signal })
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { error?: { message?: string }} | null
+    throw new Error(payload?.error?.message || 'Wallet data could not be refreshed.')
+  }
+  return response.json() as Promise<WalletSnapshot>
+}
+
+export function useSolanaWallet(): WalletState {
+  const [provider, setProvider] = useState<WalletProvider | null>(null)
+  const [address, setAddress] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<WalletSnapshot | null>(null)
+  const [connecting, setConnecting] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    if (!address) return
+    setLoading(true)
+    setError(null)
+    try {
+      setSnapshot(await fetchSnapshot(address))
+    } catch (nextError) {
+      if (nextError instanceof DOMException && nextError.name === 'AbortError') return
+      setError(nextError instanceof Error ? nextError.message : 'Wallet data could not be refreshed.')
+    } finally {
+      setLoading(false)
+    }
+  }, [address])
+
+  const connect = useCallback(async () => {
+    const nextProvider = provider || getProvider()
+    if (!nextProvider) {
+      setError('Install Phantom to connect a Solana wallet.')
+      return
+    }
+
+    setConnecting(true)
+    setError(null)
+    try {
+      const response = await nextProvider.connect()
+      const nextAddress = response.publicKey?.toString() || nextProvider.publicKey?.toString()
+      if (!nextAddress) throw new Error('The wallet did not return a public address.')
+      setProvider(nextProvider)
+      setAddress(nextAddress)
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : 'Wallet connection was not completed.')
+    } finally {
+      setConnecting(false)
+    }
+  }, [provider])
+
+  const disconnect = useCallback(async () => {
+    try {
+      await provider?.disconnect()
+    } finally {
+      setAddress(null)
+      setSnapshot(null)
+      setError(null)
+    }
+  }, [provider])
+
+  useEffect(() => {
+    const nextProvider = getProvider()
+    setProvider(nextProvider)
+    if (nextProvider?.isConnected && nextProvider.publicKey) setAddress(nextProvider.publicKey.toString())
+  }, [])
+
+  useEffect(() => {
+    if (!address) {
+      setSnapshot(null)
+      return
+    }
+    void refresh()
+  }, [address, refresh])
+
+  useEffect(() => {
+    if (!provider?.on) return
+    const handleAccountChanged = (nextPublicKey?: { toString(): string } | null) => {
+      setAddress(nextPublicKey?.toString() || null)
+    }
+    provider.on('accountChanged', handleAccountChanged)
+    return () => provider.removeListener?.('accountChanged', handleAccountChanged)
+  }, [provider])
+
+  return { providerAvailable: Boolean(provider), address, snapshot, connecting, loading, error, connect, disconnect, refresh }
+}

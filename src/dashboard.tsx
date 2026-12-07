@@ -21,6 +21,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
+import { useSolanaWallet } from './wallet'
 
 type MarketPrice = {
   id: string
@@ -108,16 +109,19 @@ const expenses = [
 
 const marketIds = spendOrder.map(asset => asset.id).join(',')
 
+type WalletState = ReturnType<typeof useSolanaWallet>
+
 export function DashboardApp() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const isSpendOrder = window.location.pathname.includes('spend-order')
   const market = useMarketPrices()
+  const wallet = useSolanaWallet()
 
   return (
     <div className="dashboard-shell">
       <aside className={mobileOpen ? 'dashboard-sidebar dashboard-sidebar--open' : 'dashboard-sidebar'}>
         <div className="dashboard-brand-row"><a className="brand" href="/" aria-label="Back to Spendable home"><span className="brand-mark"><span /></span><span>spendable</span></a><button className="sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Close dashboard navigation"><X size={18} /></button></div>
-        <div className="demo-badge"><span /> Demo wallet · read-only</div>
+        <div className="demo-badge"><span /> {wallet.address ? 'Connected wallet · read-only' : 'Demo wallet · read-only'}</div>
         <nav className="dashboard-nav" aria-label="Dashboard navigation">
           <span className="dashboard-nav-label">Workspace</span>
           <a className={!isSpendOrder ? 'dashboard-nav-item dashboard-nav-item--active' : 'dashboard-nav-item'} href="/app"><Layers3 size={16} /> Overview</a>
@@ -131,8 +135,8 @@ export function DashboardApp() {
       </aside>
       {mobileOpen && <button className="sidebar-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation overlay" />}
       <main className="dashboard-main">
-        <header className="dashboard-topbar"><button className="dashboard-menu" onClick={() => setMobileOpen(true)} aria-label="Open dashboard navigation"><Menu size={20} /></button><div className="dashboard-breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{isSpendOrder ? 'Spend order' : 'Overview'}</strong></div><div className="topbar-actions"><span className={market.error ? 'data-freshness data-freshness--error' : 'data-freshness'}><span /> {marketStatus(market)}</span><button className="wallet-chip"><span className="wallet-chip-icon">◎</span><span>7xK...3pD</span><ChevronRight size={13} /></button></div></header>
-        {isSpendOrder ? <SpendOrderView market={market} /> : <RunwayView market={market} />}
+        <header className="dashboard-topbar"><button className="dashboard-menu" onClick={() => setMobileOpen(true)} aria-label="Open dashboard navigation"><Menu size={20} /></button><div className="dashboard-breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{isSpendOrder ? 'Spend order' : 'Overview'}</strong></div><div className="topbar-actions"><span className={market.error || wallet.error ? 'data-freshness data-freshness--error' : 'data-freshness'}><span /> {wallet.loading ? 'Wallet data refreshing' : marketStatus(market)}</span><button className="wallet-chip" onClick={() => wallet.address ? void wallet.disconnect() : void wallet.connect()} title={wallet.address ? 'Disconnect wallet' : 'Connect a read-only wallet'}><span className="wallet-chip-icon">◎</span><span>{wallet.address ? shortAddress(wallet.address) : wallet.connecting ? 'Connecting...' : 'Connect wallet'}</span><ChevronRight size={13} /></button></div></header>
+        {isSpendOrder ? <SpendOrderView market={market} wallet={wallet} /> : <RunwayView market={market} wallet={wallet} />}
       </main>
     </div>
   )
@@ -179,6 +183,10 @@ function marketLabel(market: MarketState) {
   return 'Demo wallet · live market prices'
 }
 
+function shortAddress(address: string) {
+  return `${address.slice(0, 4)}...${address.slice(-4)}`
+}
+
 function formatMarketPrice(assetId: string, market: MarketState) {
   const price = market.prices[assetId]?.prices.eur
   if (typeof price !== 'number') return 'Price unavailable'
@@ -192,24 +200,25 @@ function formatMarketChange(assetId: string, market: MarketState) {
   return `${change >= 0 ? '+' : ''}${change.toFixed(2)}% 24h`
 }
 
-function RunwayView({ market }: { market: MarketState }) {
+function RunwayView({ market, wallet }: { market: MarketState; wallet: WalletState }) {
   const [range, setRange] = useState('90 days')
   return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> Wednesday, 04 December</div><h1>Your wallet, made <em>legible.</em></h1><p>Here is the decision-ready view of your crypto spending plan.</p></div><span className="preview-label"><span /> {marketLabel(market)}</span></div>
-    <div className="dashboard-metrics"><DashboardMetric label="Estimated runway" value="41" suffix="days" note="6 days if SOL falls 20%" tone="green" icon={Gauge} /><DashboardMetric label="Wallet value" value="€2,430" suffix=".80" note="Demo holdings · 4 supported assets" icon={Wallet} /><DashboardMetric label="Monthly budget" value="€1,200" suffix="" note="€39.42 per day" icon={CalendarDays} /></div>
+    <div className="dashboard-metrics"><DashboardMetric label="Estimated runway" value="41" suffix="days" note="6 days if SOL falls 20%" tone="green" icon={Gauge} /><DashboardMetric label="Wallet balance" value={wallet.snapshot ? wallet.snapshot.sol.quantity.toFixed(2) : '€2,430'} suffix={wallet.snapshot ? ' SOL' : '.80'} note={wallet.snapshot ? `${wallet.snapshot.tokens.length} SPL accounts · ${wallet.snapshot.network}` : 'Preview holdings · connect for live SOL'} icon={Wallet} /><DashboardMetric label="Monthly budget" value="€1,200" suffix="" note="€39.42 per day" icon={CalendarDays} /></div>
     <div className="dashboard-primary-grid"><section className="dashboard-card runway-card"><div className="card-header"><div><span className="card-kicker">Wallet runway</span><h2>Your projected balance</h2></div><div className="range-switcher" aria-label="Runway range">{['30 days', '60 days', '90 days'].map(option => <button className={range === option ? 'range-button range-button--active' : 'range-button'} key={option} onClick={() => setRange(option)}>{option.replace(' days', 'd')}</button>)}</div></div><div className="runway-chart-large"><div className="chart-y-labels"><span>€2.4k</span><span>€1.6k</span><span>€800</span><span>€0</span></div><div className="large-chart-area"><div className="large-chart-grid"><i /><i /><i /><i /></div><svg viewBox="0 0 800 250" preserveAspectRatio="none" role="img" aria-label={`Projected wallet balance for ${range}`}><path className="large-chart-fill" d="M0,20 C70,24 105,38 160,49 S245,70 305,86 S395,113 455,134 S550,165 620,194 S730,225 800,236 L800,250 L0,250 Z" /><path className="large-chart-line" d="M0,20 C70,24 105,38 160,49 S245,70 305,86 S395,113 455,134 S550,165 620,194 S730,225 800,236" /><circle cx="0" cy="20" r="5" className="chart-point" /><circle cx="800" cy="236" r="5" className="chart-point chart-point--end" /></svg><div className="large-chart-x"><span>Today</span><span>30 days</span><span>60 days</span><span>90 days</span></div></div></div><div className="chart-footnote"><span><i className="dot dot--green" /> Base plan</span><span><i className="dot dot--live" /> Live CoinGecko prices</span><button className="refresh-button" onClick={market.refresh} disabled={market.loading}><RefreshCw size={13} className={market.loading ? 'spin' : ''} /> {market.loading ? 'Refreshing' : 'Refresh data'}</button></div></section><RecommendationCard /></div>
     <div className="dashboard-secondary-grid"><section className="dashboard-card expenses-card"><div className="card-header"><div><span className="card-kicker">Coming up</span><h2>Planned expenses</h2></div><a className="card-link" href="/app">Manage <ArrowRight size={14} /></a></div><div className="expense-list">{expenses.map(expense => <div className="expense-row" key={expense.label}><div className={`expense-icon expense-icon--${expense.tone}`}><ReceiptText size={15} /></div><div className="expense-name"><strong>{expense.label}</strong><span>{expense.date} · planned</span></div><div className="expense-amount"><strong>{expense.amount}</strong><span>{expense.asset}</span></div></div>)}</div><button className="add-expense"><span>+</span> Add an expense <span className="soon-text">Available in the next build</span></button></section><section className="dashboard-card order-preview-card"><div className="card-header"><div><span className="card-kicker">The decision layer</span><h2>Spend order</h2></div><a className="card-link" href="/app/spend-order">View all <ArrowRight size={14} /></a></div><p className="card-lede">Which asset should cover the next expense?</p><div className="order-mini-list">{spendOrder.slice(0, 3).map(asset => <MiniOrderRow asset={asset} market={market} key={asset.symbol} />)}</div></section></div>
-    <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>Wallet balances and runway are preview data. Market prices are live from CoinGecko until Solana wallet connection is added.</span><a href="/">Learn about the data model <ExternalLink size={13} /></a></div>
+    {wallet.error && <div className="wallet-alert"><CircleAlert size={15} /><span>{wallet.error}</span><button onClick={() => void wallet.refresh()}>Retry</button></div>}
+    <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>{wallet.snapshot ? `Live SOL balance from ${wallet.snapshot.network}; token holdings and runway calculations remain partial while asset metadata and prices are matched.` : 'Wallet balances and runway are preview data. Connect Phantom for a read-only Solana snapshot.'}</span><a href="/">Learn about the data model <ExternalLink size={13} /></a></div>
   </div>
 }
 
-function SpendOrderView({ market }: { market: MarketState }) {
+function SpendOrderView({ market, wallet }: { market: MarketState; wallet: WalletState }) {
   const [filter, setFilter] = useState('All assets')
   const visibleAssets = filter === 'Stable only' ? spendOrder.filter(asset => asset.tone === 'stable') : spendOrder
   return <div className="dashboard-content"><div className="dashboard-heading dashboard-heading--order"><div><div className="eyebrow"><span className="eyebrow-dot" /> Spend order</div><h1>What to use <em>next.</em></h1><p>Ranked for everyday spending, not for trading.</p></div><div className="order-heading-actions"><button className="filter-button"><SlidersHorizontal size={15} /> Filters</button><span className="preview-label"><span /> {marketLabel(market)}</span></div></div>
-    <section className="order-summary"><div className="order-summary-copy"><span className="card-kicker">Recommended starting point</span><h2>Use <strong>USDC</strong> for the next expense.</h2><p>It covers your upcoming rent with deep liquidity and no expected price impact. Keep SOL available for expenses after your stable balance is used.</p><div className="recommendation-tags"><span><Check size={13} /> High liquidity</span><span><Check size={13} /> Stable value</span><span><Check size={13} /> Live price {formatMarketPrice('usd-coin', market)}</span></div></div><div className="order-summary-stat"><span>Demo wallet value</span><strong>€2,430<small>.80</small></strong><span className="stat-note"><TrendingUp size={13} /> +8.2% preview change</span></div></section>
+    <section className="order-summary"><div className="order-summary-copy"><span className="card-kicker">Recommended starting point</span><h2>Use <strong>USDC</strong> for the next expense.</h2><p>It covers your upcoming rent with deep liquidity and no expected price impact. Keep SOL available for expenses after your stable balance is used.</p><div className="recommendation-tags"><span><Check size={13} /> High liquidity</span><span><Check size={13} /> Stable value</span><span><Check size={13} /> Live price {formatMarketPrice('usd-coin', market)}</span></div></div><div className="order-summary-stat"><span>{wallet.snapshot ? 'Live SOL balance' : 'Preview wallet value'}</span><strong>{wallet.snapshot ? wallet.snapshot.sol.quantity.toFixed(2) : '€2,430'}<small>{wallet.snapshot ? ' SOL' : '.80'}</small></strong><span className="stat-note"><TrendingUp size={13} /> {wallet.snapshot ? `${wallet.snapshot.tokens.length} SPL accounts · ${wallet.snapshot.network}` : '+8.2% preview change'}</span></div></section>
     <div className="order-toolbar"><div><span className="toolbar-count">4 assets analyzed</span><span className="toolbar-muted">· {market.error ? 'Market data unavailable' : market.fetchedAt ? 'Live prices' : 'Loading prices'}</span></div><div className="toolbar-controls"><button className={filter === 'All assets' ? 'filter-chip filter-chip--active' : 'filter-chip'} onClick={() => setFilter('All assets')}>All assets</button><button className={filter === 'Stable only' ? 'filter-chip filter-chip--active' : 'filter-chip'} onClick={() => setFilter('Stable only')}>Stable only</button></div></div>
     <div className="order-list">{visibleAssets.map(asset => <AssetDecisionCard asset={asset} market={market} key={asset.symbol} />)}</div>
-    <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>The ranking uses preview wallet values and live CoinGecko prices. Liquidity and volatility remain preview heuristics until wallet and market context are fully integrated.</span><a href="/">How the ranking works <ExternalLink size={13} /></a></div>
+    <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>{wallet.snapshot ? 'SOL balance is live from your connected wallet; asset ranking, token values and runway remain partial preview heuristics.' : 'The ranking uses preview wallet values and live CoinGecko prices. Connect Phantom for a read-only SOL balance.'}</span><a href="/">How the ranking works <ExternalLink size={13} /></a></div>
   </div>
 }
 

@@ -6,11 +6,11 @@ CoinGecko is a core product dependency. Spendable exposes `GET /api/coingecko/pr
 
 ## Solana wallet
 
-Use a maintained Solana wallet adapter. The browser receives a public wallet address after the user connects. The app should support preview mode and make network status visible.
+Spendable supports an optional read-only Phantom-compatible connection. The browser requests only a public wallet address through the provider's `connect()` method; Spendable never requests seed phrases, private keys, signatures or transaction approval. Disconnecting clears the address and snapshot locally, and account changes refresh the read-only snapshot.
 
 ## Solana RPC
 
-Use RPC for public wallet and transaction data that is not supplied by the market-data provider. Keep RPC access behind a service module and handle rate limits and unavailable nodes gracefully.
+Use RPC for public wallet data that is not supplied by the market-data provider. `GET /api/solana/wallet/:address` validates the address and fetches native SOL plus parsed SPL token accounts through `SOLANA_RPC_URL`. Keep RPC access behind the server service module and handle rate limits and unavailable nodes gracefully. The dashboard labels the snapshot as partial because token metadata, fiat valuation and runway calculations still use the preview model.
 
 ## Solana payment flow
 

@@ -1,0 +1,135 @@
+const DEFAULT_RPC_URL = 'https://api.mainnet-beta.solana.com'
+const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss627VQ5DA'
+const CACHE_TTL_MS = 15_000
+const cache = new Map()
+
+class SolanaError extends Error {
+  constructor(status, code, message, retryable = false) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.retryable = retryable
+  }
+}
+
+function sendJson(response, status, body, headers = {}) {
+  response.statusCode = status
+  response.setHeader('Content-Type', 'application/json; charset=utf-8')
+  response.setHeader('X-Content-Type-Options', 'nosniff')
+  Object.entries(headers).forEach(([name, value]) => response.setHeader(name, value))
+  response.end(JSON.stringify(body))
+}
+
+function sendError(response, error) {
+  const apiError = error instanceof SolanaError
+    ? error
+    : new SolanaError(502, 'SOLANA_RPC_UNAVAILABLE', 'Wallet data could not be refreshed.', true)
+
+  sendJson(response, apiError.status, {
+    error: {
+      code: apiError.code,
+      message: apiError.message,
+      retryable: apiError.retryable,
+    },
+  }, { 'Cache-Control': 'no-store' })
+}
+
+function isValidAddress(address) {
+  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)
+}
+
+function getRpcUrl() {
+  return process.env.SOLANA_RPC_URL?.trim() || DEFAULT_RPC_URL
+}
+
+function getNetwork(rpcUrl) {
+  if (rpcUrl.includes('devnet')) return 'devnet'
+  if (rpcUrl.includes('testnet')) return 'testnet'
+  return 'mainnet-beta'
+}
+
+async function rpcRequest(method, params) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 8_000)
+  try {
+    const response = await fetch(getRpcUrl(), {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
+      signal: controller.signal,
+    })
+
+    if (!response.ok) {
+      throw new SolanaError(502, 'SOLANA_RPC_UNAVAILABLE', 'Wallet data could not be refreshed.', true)
+    }
+
+    const payload = await response.json()
+    if (payload.error) {
+      throw new SolanaError(502, 'SOLANA_RPC_UNAVAILABLE', 'Wallet data could not be refreshed.', true)
+    }
+    return payload.result
+  } catch (error) {
+    if (error instanceof SolanaError) throw error
+    throw new SolanaError(502, 'SOLANA_RPC_UNAVAILABLE', 'Wallet data could not be refreshed.', true)
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+async function getWalletSnapshot(address) {
+  const [balance, tokenAccounts] = await Promise.all([
+    rpcRequest('getBalance', [address, { commitment: 'confirmed' }]),
+    rpcRequest('getTokenAccountsByOwner', [address, { programId: TOKEN_PROGRAM_ID }, { encoding: 'jsonParsed', commitment: 'confirmed' }]),
+  ])
+
+  const tokens = (tokenAccounts?.value || []).flatMap(account => {
+    const parsed = account?.account?.data?.parsed?.info
+    const amount = parsed?.tokenAmount
+    if (!parsed?.mint || !amount || amount.uiAmountString === null) return []
+    return [{
+      mint: parsed.mint,
+      quantity: amount.uiAmountString,
+      rawQuantity: amount.amount,
+      decimals: amount.decimals,
+    }]
+  })
+
+  return {
+    address,
+    network: getNetwork(getRpcUrl()),
+    sol: {
+      symbol: 'SOL',
+      mint: 'native',
+      quantity: Number(balance?.value || 0) / 1_000_000_000,
+      lamports: Number(balance?.value || 0),
+    },
+    tokens,
+    fetchedAt: new Date().toISOString(),
+    sources: ['Solana RPC'],
+  }
+}
+
+export async function handleSolanaWalletRequest(request, response, address) {
+  if (request.method !== 'GET') {
+    sendJson(response, 405, { error: { code: 'METHOD_NOT_ALLOWED', message: 'Only GET is supported for this endpoint.', retryable: false } }, { Allow: 'GET', 'Cache-Control': 'no-store' })
+    return
+  }
+
+  try {
+    if (!isValidAddress(address)) {
+      throw new SolanaError(400, 'INVALID_ADDRESS', 'The wallet address is invalid.')
+    }
+
+    const cached = cache.get(address)
+    if (cached && cached.expiresAt > Date.now()) {
+      sendJson(response, 200, { ...cached.body, cached: true }, { 'Cache-Control': 'private, max-age=15' })
+      return
+    }
+
+    const body = await getWalletSnapshot(address)
+    cache.set(address, { body, expiresAt: Date.now() + CACHE_TTL_MS })
+    sendJson(response, 200, { ...body, cached: false }, { 'Cache-Control': 'private, max-age=15' })
+  } catch (error) {
+    sendError(response, error)
+  }
+}

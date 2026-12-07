@@ -111,6 +111,9 @@ const marketIds = spendOrder.map(asset => asset.id).join(',')
 
 type WalletState = ReturnType<typeof useSolanaWallet>
 
+type LiveHolding = { mint: string; symbol: string; name: string; coingeckoId: string | null; quantity: number; price: number | null; value: number | null; supported: boolean }
+type LivePortfolio = { holdings: LiveHolding[]; total: number; pricedCount: number; unpricedCount: number }
+
 export function DashboardApp() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const isSpendOrder = window.location.pathname.includes('spend-order')
@@ -177,10 +180,10 @@ function marketStatus(market: MarketState) {
   return 'Market data pending'
 }
 
-function marketLabel(market: MarketState) {
+function marketLabel(market: MarketState, wallet?: WalletState) {
   if (market.loading && !market.fetchedAt) return 'Demo wallet · loading prices'
   if (market.error) return 'Demo wallet · market data unavailable'
-  return 'Demo wallet · live market prices'
+  return wallet?.snapshot ? 'Connected wallet · live valuation' : 'Demo wallet · live market prices'
 }
 
 function shortAddress(address: string) {
@@ -200,12 +203,47 @@ function formatMarketChange(assetId: string, market: MarketState) {
   return `${change >= 0 ? '+' : ''}${change.toFixed(2)}% 24h`
 }
 
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(value)
+}
+
+function getLivePortfolio(snapshot: NonNullable<WalletState['snapshot']> | null, market: MarketState): LivePortfolio {
+  if (!snapshot) return { holdings: [], total: 0, pricedCount: 0, unpricedCount: 0 }
+  const holdingMap = new Map<string, LiveHolding>()
+  const addHolding = (holding: LiveHolding) => {
+    const key = holding.coingeckoId || holding.mint
+    const current = holdingMap.get(key)
+    if (!current) {
+      holdingMap.set(key, holding)
+      return
+    }
+    current.quantity += holding.quantity
+    current.value = current.price === null ? null : current.quantity * current.price
+  }
+
+  const solPrice = market.prices[snapshot.sol.coingeckoId]?.prices.eur
+  addHolding({ mint: snapshot.sol.mint, symbol: snapshot.sol.symbol, name: snapshot.sol.name, coingeckoId: snapshot.sol.coingeckoId, quantity: snapshot.sol.quantity, price: typeof solPrice === 'number' ? solPrice : null, value: typeof solPrice === 'number' ? snapshot.sol.quantity * solPrice : null, supported: snapshot.sol.supported })
+  snapshot.tokens.forEach(token => {
+    const price = token.coingeckoId ? market.prices[token.coingeckoId]?.prices.eur : undefined
+    addHolding({ mint: token.mint, symbol: token.symbol || 'Unknown', name: token.name || 'Unpriced token', coingeckoId: token.coingeckoId, quantity: Number(token.quantity), price: typeof price === 'number' ? price : null, value: typeof price === 'number' ? Number(token.quantity) * price : null, supported: token.supported })
+  })
+
+  const holdings = [...holdingMap.values()]
+  return { holdings, total: holdings.reduce((sum, holding) => sum + (holding.value || 0), 0), pricedCount: holdings.filter(holding => holding.value !== null).length, unpricedCount: holdings.filter(holding => holding.value === null).length }
+}
+
+function getLiveAssetValue(assetId: string, portfolio: LivePortfolio) {
+  return portfolio.holdings.find(holding => holding.coingeckoId === assetId)?.value ?? null
+}
+
 function RunwayView({ market, wallet }: { market: MarketState; wallet: WalletState }) {
   const [range, setRange] = useState('90 days')
-  return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> Wednesday, 04 December</div><h1>Your wallet, made <em>legible.</em></h1><p>Here is the decision-ready view of your crypto spending plan.</p></div><span className="preview-label"><span /> {marketLabel(market)}</span></div>
-    <div className="dashboard-metrics"><DashboardMetric label="Estimated runway" value="41" suffix="days" note="6 days if SOL falls 20%" tone="green" icon={Gauge} /><DashboardMetric label="Wallet balance" value={wallet.snapshot ? wallet.snapshot.sol.quantity.toFixed(2) : '€2,430'} suffix={wallet.snapshot ? ' SOL' : '.80'} note={wallet.snapshot ? `${wallet.snapshot.tokens.length} SPL accounts · ${wallet.snapshot.network}` : 'Preview holdings · connect for live SOL'} icon={Wallet} /><DashboardMetric label="Monthly budget" value="€1,200" suffix="" note="€39.42 per day" icon={CalendarDays} /></div>
+  const portfolio = getLivePortfolio(wallet.snapshot, market)
+  const walletValue = wallet.snapshot && portfolio.pricedCount > 0 ? formatCurrency(portfolio.total) : '€2,430.80'
+  return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> Wednesday, 04 December</div><h1>Your wallet, made <em>legible.</em></h1><p>Here is the decision-ready view of your crypto spending plan.</p></div><span className="preview-label"><span /> {marketLabel(market, wallet)}</span></div>
+    <div className="dashboard-metrics"><DashboardMetric label="Estimated runway" value="41" suffix="days" note="6 days if SOL falls 20%" tone="green" icon={Gauge} /><DashboardMetric label="Portfolio value" value={walletValue} suffix="" note={wallet.snapshot ? `${portfolio.pricedCount} priced · ${portfolio.unpricedCount} unpriced` : 'Preview holdings · connect for live valuation'} icon={Wallet} /><DashboardMetric label="Monthly budget" value="€1,200" suffix="" note="€39.42 per day" icon={CalendarDays} /></div>
     <div className="dashboard-primary-grid"><section className="dashboard-card runway-card"><div className="card-header"><div><span className="card-kicker">Wallet runway</span><h2>Your projected balance</h2></div><div className="range-switcher" aria-label="Runway range">{['30 days', '60 days', '90 days'].map(option => <button className={range === option ? 'range-button range-button--active' : 'range-button'} key={option} onClick={() => setRange(option)}>{option.replace(' days', 'd')}</button>)}</div></div><div className="runway-chart-large"><div className="chart-y-labels"><span>€2.4k</span><span>€1.6k</span><span>€800</span><span>€0</span></div><div className="large-chart-area"><div className="large-chart-grid"><i /><i /><i /><i /></div><svg viewBox="0 0 800 250" preserveAspectRatio="none" role="img" aria-label={`Projected wallet balance for ${range}`}><path className="large-chart-fill" d="M0,20 C70,24 105,38 160,49 S245,70 305,86 S395,113 455,134 S550,165 620,194 S730,225 800,236 L800,250 L0,250 Z" /><path className="large-chart-line" d="M0,20 C70,24 105,38 160,49 S245,70 305,86 S395,113 455,134 S550,165 620,194 S730,225 800,236" /><circle cx="0" cy="20" r="5" className="chart-point" /><circle cx="800" cy="236" r="5" className="chart-point chart-point--end" /></svg><div className="large-chart-x"><span>Today</span><span>30 days</span><span>60 days</span><span>90 days</span></div></div></div><div className="chart-footnote"><span><i className="dot dot--green" /> Base plan</span><span><i className="dot dot--live" /> Live CoinGecko prices</span><button className="refresh-button" onClick={market.refresh} disabled={market.loading}><RefreshCw size={13} className={market.loading ? 'spin' : ''} /> {market.loading ? 'Refreshing' : 'Refresh data'}</button></div></section><RecommendationCard /></div>
-    <div className="dashboard-secondary-grid"><section className="dashboard-card expenses-card"><div className="card-header"><div><span className="card-kicker">Coming up</span><h2>Planned expenses</h2></div><a className="card-link" href="/app">Manage <ArrowRight size={14} /></a></div><div className="expense-list">{expenses.map(expense => <div className="expense-row" key={expense.label}><div className={`expense-icon expense-icon--${expense.tone}`}><ReceiptText size={15} /></div><div className="expense-name"><strong>{expense.label}</strong><span>{expense.date} · planned</span></div><div className="expense-amount"><strong>{expense.amount}</strong><span>{expense.asset}</span></div></div>)}</div><button className="add-expense"><span>+</span> Add an expense <span className="soon-text">Available in the next build</span></button></section><section className="dashboard-card order-preview-card"><div className="card-header"><div><span className="card-kicker">The decision layer</span><h2>Spend order</h2></div><a className="card-link" href="/app/spend-order">View all <ArrowRight size={14} /></a></div><p className="card-lede">Which asset should cover the next expense?</p><div className="order-mini-list">{spendOrder.slice(0, 3).map(asset => <MiniOrderRow asset={asset} market={market} key={asset.symbol} />)}</div></section></div>
+    <div className="dashboard-secondary-grid"><section className="dashboard-card expenses-card"><div className="card-header"><div><span className="card-kicker">Coming up</span><h2>Planned expenses</h2></div><a className="card-link" href="/app">Manage <ArrowRight size={14} /></a></div><div className="expense-list">{expenses.map(expense => <div className="expense-row" key={expense.label}><div className={`expense-icon expense-icon--${expense.tone}`}><ReceiptText size={15} /></div><div className="expense-name"><strong>{expense.label}</strong><span>{expense.date} · planned</span></div><div className="expense-amount"><strong>{expense.amount}</strong><span>{expense.asset}</span></div></div>)}</div><button className="add-expense"><span>+</span> Add an expense <span className="soon-text">Available in the next build</span></button></section><section className="dashboard-card order-preview-card"><div className="card-header"><div><span className="card-kicker">The decision layer</span><h2>Spend order</h2></div><a className="card-link" href="/app/spend-order">View all <ArrowRight size={14} /></a></div><p className="card-lede">Which asset should cover the next expense?</p><div className="order-mini-list">{spendOrder.slice(0, 3).map(asset => <MiniOrderRow asset={asset} market={market} portfolio={portfolio} key={asset.symbol} />)}</div></section></div>
     {wallet.error && <div className="wallet-alert"><CircleAlert size={15} /><span>{wallet.error}</span><button onClick={() => void wallet.refresh()}>Retry</button></div>}
     <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>{wallet.snapshot ? `Live SOL balance from ${wallet.snapshot.network}; token holdings and runway calculations remain partial while asset metadata and prices are matched.` : 'Wallet balances and runway are preview data. Connect Phantom for a read-only Solana snapshot.'}</span><a href="/">Learn about the data model <ExternalLink size={13} /></a></div>
   </div>
@@ -214,10 +252,12 @@ function RunwayView({ market, wallet }: { market: MarketState; wallet: WalletSta
 function SpendOrderView({ market, wallet }: { market: MarketState; wallet: WalletState }) {
   const [filter, setFilter] = useState('All assets')
   const visibleAssets = filter === 'Stable only' ? spendOrder.filter(asset => asset.tone === 'stable') : spendOrder
-  return <div className="dashboard-content"><div className="dashboard-heading dashboard-heading--order"><div><div className="eyebrow"><span className="eyebrow-dot" /> Spend order</div><h1>What to use <em>next.</em></h1><p>Ranked for everyday spending, not for trading.</p></div><div className="order-heading-actions"><button className="filter-button"><SlidersHorizontal size={15} /> Filters</button><span className="preview-label"><span /> {marketLabel(market)}</span></div></div>
-    <section className="order-summary"><div className="order-summary-copy"><span className="card-kicker">Recommended starting point</span><h2>Use <strong>USDC</strong> for the next expense.</h2><p>It covers your upcoming rent with deep liquidity and no expected price impact. Keep SOL available for expenses after your stable balance is used.</p><div className="recommendation-tags"><span><Check size={13} /> High liquidity</span><span><Check size={13} /> Stable value</span><span><Check size={13} /> Live price {formatMarketPrice('usd-coin', market)}</span></div></div><div className="order-summary-stat"><span>{wallet.snapshot ? 'Live SOL balance' : 'Preview wallet value'}</span><strong>{wallet.snapshot ? wallet.snapshot.sol.quantity.toFixed(2) : '€2,430'}<small>{wallet.snapshot ? ' SOL' : '.80'}</small></strong><span className="stat-note"><TrendingUp size={13} /> {wallet.snapshot ? `${wallet.snapshot.tokens.length} SPL accounts · ${wallet.snapshot.network}` : '+8.2% preview change'}</span></div></section>
+  const portfolio = getLivePortfolio(wallet.snapshot, market)
+  const walletValue = wallet.snapshot && portfolio.pricedCount > 0 ? formatCurrency(portfolio.total) : '€2,430.80'
+  return <div className="dashboard-content"><div className="dashboard-heading dashboard-heading--order"><div><div className="eyebrow"><span className="eyebrow-dot" /> Spend order</div><h1>What to use <em>next.</em></h1><p>Ranked for everyday spending, not for trading.</p></div><div className="order-heading-actions"><button className="filter-button"><SlidersHorizontal size={15} /> Filters</button><span className="preview-label"><span /> {marketLabel(market, wallet)}</span></div></div>
+    <section className="order-summary"><div className="order-summary-copy"><span className="card-kicker">Recommended starting point</span><h2>Use <strong>USDC</strong> for the next expense.</h2><p>It covers your upcoming rent with deep liquidity and no expected price impact. Keep SOL available for expenses after your stable balance is used.</p><div className="recommendation-tags"><span><Check size={13} /> High liquidity</span><span><Check size={13} /> Stable value</span><span><Check size={13} /> Live price {formatMarketPrice('usd-coin', market)}</span></div></div><div className="order-summary-stat"><span>{wallet.snapshot && portfolio.pricedCount > 0 ? 'Live portfolio value' : 'Preview wallet value'}</span><strong>{walletValue}</strong><span className="stat-note"><TrendingUp size={13} /> {wallet.snapshot ? `${portfolio.pricedCount} priced · ${portfolio.unpricedCount} unpriced` : '+8.2% preview change'}</span></div></section>
     <div className="order-toolbar"><div><span className="toolbar-count">4 assets analyzed</span><span className="toolbar-muted">· {market.error ? 'Market data unavailable' : market.fetchedAt ? 'Live prices' : 'Loading prices'}</span></div><div className="toolbar-controls"><button className={filter === 'All assets' ? 'filter-chip filter-chip--active' : 'filter-chip'} onClick={() => setFilter('All assets')}>All assets</button><button className={filter === 'Stable only' ? 'filter-chip filter-chip--active' : 'filter-chip'} onClick={() => setFilter('Stable only')}>Stable only</button></div></div>
-    <div className="order-list">{visibleAssets.map(asset => <AssetDecisionCard asset={asset} market={market} key={asset.symbol} />)}</div>
+    <div className="order-list">{visibleAssets.map(asset => <AssetDecisionCard asset={asset} market={market} portfolio={portfolio} key={asset.symbol} />)}</div>
     <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>{wallet.snapshot ? 'SOL balance is live from your connected wallet; asset ranking, token values and runway remain partial preview heuristics.' : 'The ranking uses preview wallet values and live CoinGecko prices. Connect Phantom for a read-only SOL balance.'}</span><a href="/">How the ranking works <ExternalLink size={13} /></a></div>
   </div>
 }
@@ -230,11 +270,15 @@ function RecommendationCard() {
   return <section className="dashboard-card recommendation-card"><div className="rec-kicker"><CircleDollarSign size={15} /> Recommended next action</div><h2>Use USDC for rent.</h2><p>It covers 75% of your next planned expense without exposing your more volatile assets.</p><div className="recommendation-checks"><span><Check size={14} /> High liquidity</span><span><Check size={14} /> No expected price impact</span><span><Check size={14} /> Preserves SOL runway</span></div><a href="/app/spend-order" className="recommendation-link">See why <ArrowRight size={14} /></a></section>
 }
 
-function MiniOrderRow({ asset, market }: { asset: typeof spendOrder[number]; market: MarketState }) {
-  return <div className="order-mini-row"><span className={`asset-token asset-token--${asset.tone}`}>{asset.symbol.slice(0, 1)}</span><div><strong>{asset.symbol}</strong><span>{asset.action}</span></div><span className="order-mini-value"><strong>{asset.value}</strong><small>{formatMarketPrice(asset.id, market)}</small></span><ChevronRight size={14} /></div>
+function MiniOrderRow({ asset, market, portfolio }: { asset: typeof spendOrder[number]; market: MarketState; portfolio: LivePortfolio }) {
+  const liveValue = getLiveAssetValue(asset.id, portfolio)
+  return <div className="order-mini-row"><span className={`asset-token asset-token--${asset.tone}`}>{asset.symbol.slice(0, 1)}</span><div><strong>{asset.symbol}</strong><span>{asset.action}</span></div><span className="order-mini-value"><strong>{liveValue === null ? asset.value : formatCurrency(liveValue)}</strong><small>{liveValue === null && portfolio.holdings.length ? 'No live balance' : formatMarketPrice(asset.id, market)}</small></span><ChevronRight size={14} /></div>
 }
 
-function AssetDecisionCard({ asset, market }: { asset: typeof spendOrder[number]; market: MarketState }) {
+function AssetDecisionCard({ asset, market, portfolio }: { asset: typeof spendOrder[number]; market: MarketState; portfolio: LivePortfolio }) {
   const change = formatMarketChange(asset.id, market)
-  return <article className="asset-decision-card"><div className="decision-rank">{asset.rank}</div><div className={`decision-token asset-token asset-token--${asset.tone}`}>{asset.symbol.slice(0, 1)}</div><div className="decision-main"><div className="decision-title"><div><strong>{asset.symbol}</strong><span>{asset.name}</span><small className="asset-market-price">{formatMarketPrice(asset.id, market)} {change && <em>{change}</em>}</small></div><span className={`decision-action decision-action--${asset.volatilityTone}`}>{asset.action}</span></div><p>{asset.reason}</p><div className="decision-signals"><div className="signal"><span>Demo value</span><strong>{asset.value}</strong><small>{asset.percentage} of preview wallet</small></div><div className="signal signal--wide"><span>Liquidity</span><div className="signal-bar"><i style={{ width: asset.liquidityWidth }} /></div><strong>{asset.liquidity}</strong></div><div className="signal"><span>Volatility</span><strong className={`volatility-${asset.volatilityTone}`}>{asset.volatility}</strong><small>30-day preview</small></div></div></div><button className="decision-detail" aria-label={`Open details for ${asset.symbol}`}><ArrowUpRight size={16} /></button></article>
+  const liveValue = getLiveAssetValue(asset.id, portfolio)
+  const livePercentage = liveValue !== null && portfolio.total > 0 ? `${((liveValue / portfolio.total) * 100).toFixed(1)}%` : asset.percentage
+  const connected = portfolio.holdings.length > 0
+  return <article className="asset-decision-card"><div className="decision-rank">{asset.rank}</div><div className={`decision-token asset-token asset-token--${asset.tone}`}>{asset.symbol.slice(0, 1)}</div><div className="decision-main"><div className="decision-title"><div><strong>{asset.symbol}</strong><span>{asset.name}</span><small className="asset-market-price">{formatMarketPrice(asset.id, market)} {change && <em>{change}</em>}</small></div><span className={`decision-action decision-action--${asset.volatilityTone}`}>{asset.action}</span></div><p>{asset.reason}</p><div className="decision-signals"><div className="signal"><span>{connected ? 'Live value' : 'Demo value'}</span><strong>{liveValue === null ? (connected ? 'No balance' : asset.value) : formatCurrency(liveValue)}</strong><small>{livePercentage} of {connected ? 'priced wallet' : 'preview wallet'}</small></div><div className="signal signal--wide"><span>Liquidity</span><div className="signal-bar"><i style={{ width: asset.liquidityWidth }} /></div><strong>{asset.liquidity}</strong></div><div className="signal"><span>Volatility</span><strong className={`volatility-${asset.volatilityTone}`}>{asset.volatility}</strong><small>30-day preview</small></div></div></div><button className="decision-detail" aria-label={`Open details for ${asset.symbol}`}><ArrowUpRight size={16} /></button></article>
 }

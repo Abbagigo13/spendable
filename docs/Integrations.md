@@ -10,7 +10,7 @@ Spendable supports an optional read-only Phantom-compatible connection. The brow
 
 ## Solana RPC
 
-Use RPC for public wallet data that is not supplied by the market-data provider. `GET /api/solana/wallet/:address` validates the address and fetches native SOL plus parsed SPL token accounts through `SOLANA_RPC_URL`. Keep RPC access behind the server service module and handle rate limits and unavailable nodes gracefully. The dashboard labels the snapshot as partial because token metadata, fiat valuation and runway calculations still use the preview model.
+Use RPC for public wallet data that is not supplied by the market-data provider. `GET /api/solana/wallet/:address` validates the address, aggregates token accounts by mint and annotates supported USDC, JUP and BONK mints with CoinGecko IDs. The dashboard combines those quantities with live EUR prices to calculate a supported portfolio total. Unknown mints remain visible as unpriced and are excluded from the total; runway calculations are still preview-only.
 
 ## Solana payment flow
 

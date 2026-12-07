@@ -61,5 +61,6 @@
 - [x] Add Phantom-compatible read-only connect and disconnect flow.
 - [x] Show live SOL balance, network and SPL account count.
 - [x] Keep unsupported asset values and runway calculations explicitly marked as preview data.
-- [ ] Add token metadata and fiat valuation reconciliation.
+- [x] Add token metadata and fiat valuation reconciliation for SOL, USDC, JUP and BONK.
+- [x] Show live supported portfolio totals and explicit unpriced-token states.
 - [ ] Add wallet-aware runway calculations.

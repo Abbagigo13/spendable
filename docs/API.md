@@ -42,18 +42,20 @@ The route validates IDs and currencies, limits batch size, times out upstream re
 
 ## `GET /api/solana/wallet/:address`
 
-Returns a read-only wallet snapshot from Solana RPC. The route validates the public address, fetches native SOL and parsed SPL token accounts, and never requests a signature or private wallet material.
+Returns a read-only wallet snapshot from Solana RPC. The route validates the public address, fetches native SOL and parsed SPL token accounts, aggregates duplicate token accounts by mint, and annotates known assets with CoinGecko IDs. It never requests a signature or private wallet material.
 
 ```json
 {
   "address": "<public-solana-address>",
   "network": "mainnet-beta",
-  "sol": { "symbol": "SOL", "mint": "native", "quantity": 1.25, "lamports": 1250000000 },
-  "tokens": [],
+  "sol": { "symbol": "SOL", "name": "Solana", "coingeckoId": "solana", "supported": true, "mint": "native", "quantity": 1.25, "lamports": 1250000000 },
+  "tokens": [{ "mint": "<usdc-mint>", "symbol": "USDC", "name": "USD Coin", "coingeckoId": "usd-coin", "supported": true, "quantity": "20", "rawQuantity": "20000000", "decimals": 6 }],
   "fetchedAt": "2026-12-06T08:00:00.000Z",
   "sources": ["Solana RPC"]
 }
 ```
+
+`supported` identifies assets that can be matched to the dashboard's CoinGecko price request. Unknown SPL mints remain in the response with null metadata and are shown as unpriced rather than being assigned fabricated values.
 
 ## `GET /api/wallet/:address`
 

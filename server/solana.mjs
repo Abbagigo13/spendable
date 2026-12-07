@@ -3,6 +3,12 @@ const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss627VQ5DA'
 const CACHE_TTL_MS = 15_000
 const cache = new Map()
 
+const SUPPORTED_TOKENS = {
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1: { symbol: 'USDC', name: 'USD Coin', coingeckoId: 'usd-coin' },
+  JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN: { symbol: 'JUP', name: 'Jupiter', coingeckoId: 'jupiter-exchange-solana' },
+  DezXAZ8z7PnrnRJjz3wXBoRgixCa6c1rYbG8S5P3w: { symbol: 'BONK', name: 'Bonk', coingeckoId: 'bonk' },
+}
+
 class SolanaError extends Error {
   constructor(status, code, message, retryable = false) {
     super(message)
@@ -82,23 +88,38 @@ async function getWalletSnapshot(address) {
     rpcRequest('getTokenAccountsByOwner', [address, { programId: TOKEN_PROGRAM_ID }, { encoding: 'jsonParsed', commitment: 'confirmed' }]),
   ])
 
-  const tokens = (tokenAccounts?.value || []).flatMap(account => {
+  const tokenMap = new Map()
+  ;(tokenAccounts?.value || []).forEach(account => {
     const parsed = account?.account?.data?.parsed?.info
     const amount = parsed?.tokenAmount
-    if (!parsed?.mint || !amount || amount.uiAmountString === null) return []
-    return [{
+    if (!parsed?.mint || !amount || amount.uiAmountString === null) return
+    const metadata = SUPPORTED_TOKENS[parsed.mint] || null
+    const current = tokenMap.get(parsed.mint)
+    const quantity = Number(amount.uiAmountString)
+    const rawQuantity = BigInt(amount.amount || '0')
+    tokenMap.set(parsed.mint, {
       mint: parsed.mint,
-      quantity: amount.uiAmountString,
-      rawQuantity: amount.amount,
+      symbol: metadata?.symbol || null,
+      name: metadata?.name || null,
+      coingeckoId: metadata?.coingeckoId || null,
+      supported: Boolean(metadata),
+      quantity: String((current?.quantityNumber || 0) + quantity),
+      rawQuantity: String((current?.rawQuantityBigInt || 0n) + rawQuantity),
       decimals: amount.decimals,
-    }]
+      quantityNumber: (current?.quantityNumber || 0) + quantity,
+      rawQuantityBigInt: (current?.rawQuantityBigInt || 0n) + rawQuantity,
+    })
   })
+  const tokens = [...tokenMap.values()].map(({ quantityNumber, rawQuantityBigInt, ...token }) => token)
 
   return {
     address,
     network: getNetwork(getRpcUrl()),
     sol: {
       symbol: 'SOL',
+      name: 'Solana',
+      coingeckoId: 'solana',
+      supported: true,
       mint: 'native',
       quantity: Number(balance?.value || 0) / 1_000_000_000,
       lamports: Number(balance?.value || 0),

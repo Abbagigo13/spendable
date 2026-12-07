@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 export type WalletSnapshot = {
   address: string
   network: string
-  sol: { symbol: string; mint: string; quantity: number; lamports: number }
-  tokens: Array<{ mint: string; quantity: string; rawQuantity: string; decimals: number }>
+  sol: { symbol: string; name: string; coingeckoId: string; supported: boolean; mint: string; quantity: number; lamports: number }
+  tokens: Array<{ mint: string; symbol: string | null; name: string | null; coingeckoId: string | null; supported: boolean; quantity: string; rawQuantity: string; decimals: number }>
   fetchedAt: string
   sources: string[]
 }

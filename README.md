@@ -90,7 +90,7 @@ See [docs/Setup.md](docs/Setup.md) for the full setup guide. The product and tec
 
 ## Current build status
 
-The current build includes a polished responsive landing page, a runway overview at `/app`, an explainable spend-order view at `/app/spend-order`, live CoinGecko market prices and a read-only Phantom-compatible Solana connection. The connected snapshot now resolves supported SOL, USDC, JUP and BONK holdings into live EUR portfolio value; unknown token mints remain explicitly unpriced, and runway calculations remain preview data. Transaction signing is not implemented.
+The current build includes a polished responsive landing page, a runway overview at `/app`, an explainable spend-order view at `/app/spend-order`, live CoinGecko market prices and a read-only Phantom-compatible Solana connection. The connected snapshot resolves supported SOL, USDC, JUP and BONK holdings into live EUR portfolio value and calculates wallet-aware runway from the €1,200 monthly budget, including a live 20% SOL downside scenario. Unknown token mints remain explicitly unpriced, and the chart curve remains illustrative until expenses and scenarios drive a time-series projection. Transaction signing is not implemented.
 
 ## Documentation map
 

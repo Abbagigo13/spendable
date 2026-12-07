@@ -63,4 +63,6 @@
 - [x] Keep unsupported asset values and runway calculations explicitly marked as preview data.
 - [x] Add token metadata and fiat valuation reconciliation for SOL, USDC, JUP and BONK.
 - [x] Show live supported portfolio totals and explicit unpriced-token states.
-- [ ] Add wallet-aware runway calculations.
+- [x] Add wallet-aware runway calculations from supported EUR holdings and the €1,200 monthly budget.
+- [x] Add a live SOL 20% downside runway scenario.
+- [ ] Replace the illustrative chart curve with a time-series projection driven by expenses and scenarios.

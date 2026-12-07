@@ -83,7 +83,7 @@ Example response:
 
 ## `GET /api/runway/:address?monthlyBudget=1200&currency=EUR`
 
-Returns the portfolio runway based on supported assets and budget.
+Returns the portfolio runway based on supported assets and budget. The dashboard currently performs this calculation client-side from the wallet snapshot and CoinGecko prices: supported EUR value divided by monthly budget / 30.4375. A 20% SOL downside scenario reduces only the priced SOL portion of the portfolio.
 
 ```json
 {
@@ -93,7 +93,7 @@ Returns the portfolio runway based on supported assets and budget.
   "dailyBudget": 39.42,
   "runwayDays": 61.66,
   "excludedAssets": [],
-  "assumptions": ["monthly budget divided by 30.4375"],
+  "assumptions": ["monthly budget divided by 30.4375", "SOL downside reduces SOL value by 20%"],
   "fetchedAt": "2026-12-04T18:00:00.000Z"
 }
 ```

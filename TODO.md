@@ -65,4 +65,5 @@
 - [x] Show live supported portfolio totals and explicit unpriced-token states.
 - [x] Add wallet-aware runway calculations from supported EUR holdings and the €1,200 monthly budget.
 - [x] Add a live SOL 20% downside runway scenario.
-- [ ] Replace the illustrative chart curve with a time-series projection driven by expenses and scenarios.
+- [x] Replace the illustrative chart curve with an expense-driven projection and selectable base/SOL -20% scenarios.
+- [ ] Persist user-created expenses and support recurring expense schedules.

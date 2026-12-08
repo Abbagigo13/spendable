@@ -88,6 +88,10 @@ npm run dev
 
 See [docs/Setup.md](docs/Setup.md) for the full setup guide. The product and technical decisions are documented in the files below.
 
+## Hosting on Vercel
+
+Spendable is Vercel-ready: the Vite frontend builds to `dist`, and the CoinGecko and Solana endpoints run as small Node.js Functions under `api/`. Import the public repository into Vercel, set `COINGECKO_API_KEY` and optionally `SOLANA_RPC_URL` in the deployment environment, then deploy. See [docs/Setup.md](docs/Setup.md#vercel-deployment) for the route checks and secret boundary.
+
 ## Current build status
 
 The current build includes a polished responsive landing page, a runway overview at `/app`, an explainable spend-order view at `/app/spend-order`, live CoinGecko market prices and a read-only Phantom-compatible Solana connection. The connected snapshot resolves supported SOL, USDC, JUP and BONK holdings into live EUR portfolio value and calculates wallet-aware runway from the €1,200 monthly budget. The runway chart deducts the saved expense schedule over time and supports a selectable base or SOL -20% scenario. The expense planner starts empty: users add one-time or monthly expenses, which persist in versioned browser storage on their device. Unknown token mints remain explicitly unpriced. Disconnected states do not fabricate wallet balances, portfolio values, runway estimates or planned expenses. Transaction signing is not implemented.

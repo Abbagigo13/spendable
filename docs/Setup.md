@@ -68,3 +68,11 @@ npm run build
 - Test wallet connection on the deployed origin.
 - Confirm attribution and freshness labels.
 - Verify no `.env` file or API key appears in the build output.
+
+## Vercel deployment
+
+Spendable can run on Vercel without a large server. The Vite client is built to `dist`, while the secure API surface is deployed as Node.js Vercel Functions under `api/`. The functions reuse `server/coingecko.mjs` and `server/solana.mjs`; `server/index.mjs` remains the local and container entrypoint.
+
+Import the public GitHub repository into Vercel with `npm run build` as the build command and `dist` as the output directory, or run `npx vercel` from the repository root. Add `COINGECKO_API_KEY` and, if using a dedicated provider, `SOLANA_RPC_URL` to the Production and Preview environments. Environment-variable changes apply only to new deployments, so redeploy after adding or rotating a key.
+
+After deployment, test `/`, `/app`, `/app/spend-order`, `/api/coingecko/prices?ids=solana,usd-coin&vs_currencies=eur` and `/api/solana/wallet/<public-address>`. The Vercel SPA rewrite keeps dashboard deep links working on refresh. Never put `COINGECKO_API_KEY` behind a `VITE_` prefix or commit its value.

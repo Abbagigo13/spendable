@@ -66,4 +66,7 @@
 - [x] Add wallet-aware runway calculations from supported EUR holdings and the €1,200 monthly budget.
 - [x] Add a live SOL 20% downside runway scenario.
 - [x] Replace the illustrative chart curve with an expense-driven projection and selectable base/SOL -20% scenarios.
-- [ ] Persist user-created expenses and support recurring expense schedules.
+- [x] Persist user-created expenses in versioned browser storage without wallet or private-key material.
+- [x] Add one-time and monthly recurring expense schedules.
+- [x] Include the active schedule in runway, chart and SOL downside calculations.
+- [x] Add responsive create, cancel and remove interactions for user-created expenses.

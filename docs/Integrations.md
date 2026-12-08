@@ -27,3 +27,7 @@ Budget, preferences and draft expenses may be stored locally for the MVP. Do not
 ## Attribution and links
 
 Add CoinGecko attribution near market-data values and in the documentation. Add links to the relevant source or market page where required by the attribution guide. Keep attribution visible on mobile.
+
+### Expense planner persistence
+
+The dashboard stores the active expense list in browser `localStorage` under the versioned key `spendable.expenses.v1`. Each record contains only planning fields: label, amount, due-day offset, asset, tone and `once` or `monthly` recurrence. Monthly records are expanded at 30-day intervals for runway horizons; the browser list remains the source of truth for the current device. Wallet addresses, provider objects, seed phrases, private keys and signing material are never written to this key. Clearing site data removes the planner; a future server-backed planner must define retention and deletion behavior before launch.

@@ -165,3 +165,7 @@ Common codes: `INVALID_ADDRESS`, `INVALID_AMOUNT`, `UNSUPPORTED_NETWORK`, `UPSTR
 ## Attribution
 
 CoinGecko data must be attributed wherever it is displayed. The UI should show a concise attribution label and link according to the current CoinGecko attribution guide. Attribution is not a substitute for respecting API terms or rate limits.
+
+## Expense planner storage
+
+The MVP expense planner is client-side and does not expose a server persistence endpoint. The dashboard reads and writes `spendable.expenses.v1` in browser `localStorage`. A stored expense has `id`, `label`, `amountValue`, `date`, `offsetDays`, `asset`, `tone` and `recurrence`, where `recurrence` is `once` or `monthly`. Monthly expenses are expanded every 30 days when calculating a projection horizon. This storage contains planning data only; wallet provider objects, private keys, seed phrases and signing material are outside the storage boundary.

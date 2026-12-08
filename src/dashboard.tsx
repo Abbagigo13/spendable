@@ -18,6 +18,7 @@ import {
   RefreshCw,
   SlidersHorizontal,
   TrendingUp,
+  Trash2,
   Wallet,
   X,
 } from 'lucide-react'
@@ -101,16 +102,19 @@ const spendOrder = [
   },
 ] as const
 
-const expenses = [
-  { label: 'Rent', date: '12 Dec', amount: '€900', amountValue: 900, offsetDays: 8, asset: 'USDC', tone: 'stable' },
-  { label: 'Groceries', date: '15 Dec', amount: '€140', amountValue: 140, offsetDays: 11, asset: 'USDC', tone: 'stable' },
-  { label: 'Internet', date: '18 Dec', amount: '€42', amountValue: 42, offsetDays: 14, asset: 'SOL', tone: 'sol' },
+type Expense = { id: string; label: string; date: string; amount: string; amountValue: number; offsetDays: number; asset: string; tone: 'stable' | 'sol'; recurrence: 'once' | 'monthly' }
+
+const defaultExpenses: Expense[] = [
+  { id: 'rent-demo', label: 'Rent', date: '12 Dec', amount: '€900', amountValue: 900, offsetDays: 8, asset: 'USDC', tone: 'stable', recurrence: 'once' },
+  { id: 'groceries-demo', label: 'Groceries', date: '15 Dec', amount: '€140', amountValue: 140, offsetDays: 11, asset: 'USDC', tone: 'stable', recurrence: 'once' },
+  { id: 'internet-demo', label: 'Internet', date: '18 Dec', amount: '€42', amountValue: 42, offsetDays: 14, asset: 'SOL', tone: 'sol', recurrence: 'once' },
 ]
 
 const marketIds = spendOrder.map(asset => asset.id).join(',')
 const MONTHLY_BUDGET = 1200
 const DAYS_PER_MONTH = 30.4375
 const DAILY_BUDGET = MONTHLY_BUDGET / DAYS_PER_MONTH
+const EXPENSES_STORAGE_KEY = 'spendable.expenses.v1'
 
 type WalletState = ReturnType<typeof useSolanaWallet>
 
@@ -118,11 +122,33 @@ type LiveHolding = { mint: string; symbol: string; name: string; coingeckoId: st
 type LivePortfolio = { holdings: LiveHolding[]; total: number; pricedCount: number; unpricedCount: number }
 type ProjectionPoint = { day: number; balance: number }
 
+function isExpense(value: unknown): value is Expense {
+  if (!value || typeof value !== 'object') return false
+  const expense = value as Partial<Expense>
+  return typeof expense.id === 'string' && typeof expense.label === 'string' && typeof expense.date === 'string' && typeof expense.amount === 'string' && typeof expense.amountValue === 'number' && expense.amountValue > 0 && typeof expense.offsetDays === 'number' && expense.offsetDays >= 0 && typeof expense.asset === 'string' && (expense.tone === 'stable' || expense.tone === 'sol') && (expense.recurrence === 'once' || expense.recurrence === 'monthly')
+}
+
+function loadExpenses(): Expense[] {
+  if (typeof window === 'undefined') return defaultExpenses
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(EXPENSES_STORAGE_KEY) || 'null') as Expense[] | null
+    const validExpenses = Array.isArray(stored) ? stored.filter(isExpense) : []
+    return validExpenses.length > 0 ? validExpenses : defaultExpenses
+  } catch {
+    return defaultExpenses
+  }
+}
+
 export function DashboardApp() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const isSpendOrder = window.location.pathname.includes('spend-order')
   const market = useMarketPrices()
   const wallet = useSolanaWallet()
+  const [expenses, setExpenses] = useState<Expense[]>(loadExpenses)
+
+  useEffect(() => {
+    window.localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(expenses))
+  }, [expenses])
 
   return (
     <div className="dashboard-shell">
@@ -143,7 +169,7 @@ export function DashboardApp() {
       {mobileOpen && <button className="sidebar-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation overlay" />}
       <main className="dashboard-main">
         <header className="dashboard-topbar"><button className="dashboard-menu" onClick={() => setMobileOpen(true)} aria-label="Open dashboard navigation"><Menu size={20} /></button><div className="dashboard-breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{isSpendOrder ? 'Spend order' : 'Overview'}</strong></div><div className="topbar-actions"><span className={market.error || wallet.error ? 'data-freshness data-freshness--error' : 'data-freshness'}><span /> {wallet.loading ? 'Wallet data refreshing' : marketStatus(market)}</span><button className="wallet-chip" onClick={() => wallet.address ? void wallet.disconnect() : void wallet.connect()} title={wallet.address ? 'Disconnect wallet' : 'Connect a read-only wallet'}><span className="wallet-chip-icon">◎</span><span>{wallet.address ? shortAddress(wallet.address) : wallet.connecting ? 'Connecting...' : 'Connect wallet'}</span><ChevronRight size={13} /></button></div></header>
-        {isSpendOrder ? <SpendOrderView market={market} wallet={wallet} /> : <RunwayView market={market} wallet={wallet} />}
+        {isSpendOrder ? <SpendOrderView market={market} wallet={wallet} /> : <RunwayView market={market} wallet={wallet} expenses={expenses} setExpenses={setExpenses} />}
       </main>
     </div>
   )
@@ -253,16 +279,26 @@ function getLiveAssetValue(assetId: string, portfolio: LivePortfolio) {
   return portfolio.holdings.find(holding => holding.coingeckoId === assetId)?.value ?? null
 }
 
-function balanceAtDay(startingValue: number, day: number, solValue: number, solShock: number) {
+function getScheduledExpenses(expenses: Expense[], horizon = 365) {
+  return expenses.flatMap(expense => {
+    const occurrences: Expense[] = []
+    for (let offsetDays = expense.offsetDays; offsetDays <= horizon; offsetDays += expense.recurrence === 'monthly' ? 30 : horizon + 1) {
+      occurrences.push({ ...expense, offsetDays })
+    }
+    return occurrences
+  })
+}
+
+function balanceAtDay(startingValue: number, day: number, solValue: number, solShock: number, expenses: Expense[]) {
   const shockedStart = Math.max(0, startingValue - solValue * solShock)
-  const scheduledExpenses = expenses.filter(expense => expense.offsetDays <= day).reduce((sum, expense) => sum + expense.amountValue, 0)
+  const scheduledExpenses = getScheduledExpenses(expenses, day).reduce((sum, expense) => sum + expense.amountValue, 0)
   return Math.max(0, shockedStart - DAILY_BUDGET * day - scheduledExpenses)
 }
 
-function buildProjection(portfolio: LivePortfolio, rangeDays: number, solShock: number): ProjectionPoint[] {
+function buildProjection(portfolio: LivePortfolio, rangeDays: number, solShock: number, expenses: Expense[]): ProjectionPoint[] {
   const solValue = portfolio.holdings.find(holding => holding.coingeckoId === 'solana')?.value || 0
   const steps = [0, Math.round(rangeDays / 3), Math.round((rangeDays * 2) / 3), rangeDays]
-  return steps.map(day => ({ day, balance: balanceAtDay(portfolio.total, day, solValue, solShock) }))
+  return steps.map(day => ({ day, balance: balanceAtDay(portfolio.total, day, solValue, solShock, expenses) }))
 }
 
 function getProjectionPath(points: ProjectionPoint[], height = 250) {
@@ -275,36 +311,48 @@ function getProjectionPath(points: ProjectionPoint[], height = 250) {
   return { line, fill: `${line} L800,${height} L0,${height} Z`, maxBalance }
 }
 
-function getRunway(portfolio: LivePortfolio, solShock = 0) {
+function getRunway(portfolio: LivePortfolio, expenses: Expense[], solShock = 0) {
   if (portfolio.total <= 0) return null
   const solValue = portfolio.holdings.find(holding => holding.coingeckoId === 'solana')?.value || 0
-  const depletionDay = Array.from({ length: 366 }, (_, day) => day).find(day => balanceAtDay(portfolio.total, day, solValue, solShock) <= 0)
-  const downsideDay = Array.from({ length: 366 }, (_, day) => day).find(day => balanceAtDay(portfolio.total, day, solValue, 0.2) <= 0)
+  const depletionDay = Array.from({ length: 366 }, (_, day) => day).find(day => balanceAtDay(portfolio.total, day, solValue, solShock, expenses) <= 0)
+  const downsideDay = Array.from({ length: 366 }, (_, day) => day).find(day => balanceAtDay(portfolio.total, day, solValue, 0.2, expenses) <= 0)
   return {
     days: depletionDay ?? 365,
     downsideDays: downsideDay ?? 365,
   }
 }
 
-function RunwayView({ market, wallet }: { market: MarketState; wallet: WalletState }) {
+function RunwayView({ market, wallet, expenses, setExpenses }: { market: MarketState; wallet: WalletState; expenses: Expense[]; setExpenses: React.Dispatch<React.SetStateAction<Expense[]>> }) {
   const [range, setRange] = useState('90 days')
   const [scenario, setScenario] = useState<'base' | 'sol-downside'>('base')
+  const [showExpenseForm, setShowExpenseForm] = useState(false)
+  const [form, setForm] = useState({ label: '', amount: '', offsetDays: '7', asset: 'USDC', recurrence: 'once' as Expense['recurrence'] })
   const portfolio = getLivePortfolio(wallet.snapshot, market)
   const rangeDays = Number(range.replace(' days', ''))
   const scenarioShock = scenario === 'sol-downside' ? 0.2 : 0
-  const runway = getRunway(portfolio, scenarioShock)
-  const baseRunway = getRunway(portfolio)
+  const runway = getRunway(portfolio, expenses, scenarioShock)
+  const baseRunway = getRunway(portfolio, expenses)
   const projectionPortfolio = portfolio.total > 0 ? portfolio : { holdings: [], total: 2430.8, pricedCount: 0, unpricedCount: 0 }
-  const projection = buildProjection(projectionPortfolio, rangeDays, scenarioShock)
+  const projection = buildProjection(projectionPortfolio, rangeDays, scenarioShock, expenses)
   const chart = getProjectionPath(projection)
   const hasLiveRunway = Boolean(wallet.snapshot && runway)
   const walletValue = wallet.snapshot && portfolio.pricedCount > 0 ? formatCurrency(portfolio.total) : '€2,430.80'
   const runwayDays = hasLiveRunway && runway ? Math.floor(runway.days).toString() : '41'
   const downsideNote = hasLiveRunway && baseRunway ? `${Math.floor(baseRunway.downsideDays)} days if SOL falls 20%` : '6 days if SOL falls 20%'
+  const addExpense = (event: React.FormEvent) => {
+    event.preventDefault()
+    const amountValue = Number(form.amount)
+    const offsetDays = Number(form.offsetDays)
+    if (!form.label.trim() || !Number.isFinite(amountValue) || amountValue <= 0 || !Number.isFinite(offsetDays) || offsetDays < 0) return
+    const tone = form.asset === 'USDC' ? 'stable' : 'sol'
+    setExpenses(current => [...current, { id: `user-${Date.now()}`, label: form.label.trim(), date: `In ${offsetDays}d`, amount: `€${amountValue.toFixed(0)}`, amountValue, offsetDays, asset: form.asset, tone, recurrence: form.recurrence }])
+    setForm({ label: '', amount: '', offsetDays: '7', asset: 'USDC', recurrence: 'once' })
+    setShowExpenseForm(false)
+  }
   return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> Wednesday, 04 December</div><h1>Your wallet, made <em>legible.</em></h1><p>Here is the decision-ready view of your crypto spending plan.</p></div><span className="preview-label"><span /> {marketLabel(market, wallet)}</span></div>
     <div className="dashboard-metrics"><DashboardMetric label={hasLiveRunway ? 'Live runway' : 'Estimated runway'} value={runwayDays} suffix="days" note={downsideNote} tone="green" icon={Gauge} /><DashboardMetric label="Portfolio value" value={walletValue} suffix="" note={wallet.snapshot ? `${portfolio.pricedCount} priced · ${portfolio.unpricedCount} unpriced` : 'Preview holdings · connect for live valuation'} icon={Wallet} /><DashboardMetric label="Monthly budget" value="€1,200" suffix="" note="€39.42 per day" icon={CalendarDays} /></div>
     <div className="dashboard-primary-grid"><section className="dashboard-card runway-card"><div className="card-header"><div><span className="card-kicker">Wallet runway</span><h2>{hasLiveRunway ? 'Expense-driven projection' : 'Your projected balance'}</h2></div><div className="runway-controls"><div className="range-switcher" aria-label="Runway range">{['30 days', '60 days', '90 days'].map(option => <button className={range === option ? 'range-button range-button--active' : 'range-button'} key={option} onClick={() => setRange(option)}>{option.replace(' days', 'd')}</button>)}</div><div className="range-switcher" aria-label="Runway scenario"><button className={scenario === 'base' ? 'range-button range-button--active' : 'range-button'} onClick={() => setScenario('base')}>Base</button><button className={scenario === 'sol-downside' ? 'range-button range-button--active' : 'range-button'} onClick={() => setScenario('sol-downside')}>SOL -20%</button></div></div></div><div className="runway-chart-large"><div className="chart-y-labels"><span>{formatCompactCurrency(chart.maxBalance)}</span><span>{formatCompactCurrency(chart.maxBalance * .67)}</span><span>{formatCompactCurrency(chart.maxBalance * .33)}</span><span>€0</span></div><div className="large-chart-area"><div className="large-chart-grid"><i /><i /><i /><i /></div><svg viewBox="0 0 800 250" preserveAspectRatio="none" role="img" aria-label={`${scenario === 'base' ? 'Base' : 'SOL downside'} expense-driven wallet projection for ${range}` }><path className="large-chart-fill" d={chart.fill} /><path className="large-chart-line" d={chart.line} />{projection.map((point, index) => <circle key={point.day} cx={chartX(point.day, rangeDays)} cy={chartY(point.balance, chart.maxBalance)} r="5" className={index === projection.length - 1 ? 'chart-point chart-point--end' : 'chart-point'} />)}</svg><div className="large-chart-x"><span>Today</span><span>{Math.round(rangeDays / 3)}d</span><span>{Math.round((rangeDays * 2) / 3)}d</span><span>{rangeDays}d</span></div></div></div><div className="chart-footnote"><span><i className="dot dot--green" /> {scenario === 'base' ? 'Base plan' : 'SOL -20% scenario'}</span><span><i className="dot dot--live" /> Includes €1,200 budget + planned expenses</span><button className="refresh-button" onClick={market.refresh} disabled={market.loading}><RefreshCw size={13} className={market.loading ? 'spin' : ''} /> {market.loading ? 'Refreshing' : 'Refresh data'}</button></div></section><RecommendationCard /></div>
-    <div className="dashboard-secondary-grid"><section className="dashboard-card expenses-card"><div className="card-header"><div><span className="card-kicker">Coming up</span><h2>Planned expenses</h2></div><a className="card-link" href="/app">Manage <ArrowRight size={14} /></a></div><div className="expense-list">{expenses.map(expense => <div className="expense-row" key={expense.label}><div className={`expense-icon expense-icon--${expense.tone}`}><ReceiptText size={15} /></div><div className="expense-name"><strong>{expense.label}</strong><span>{expense.date} · planned</span></div><div className="expense-amount"><strong>{expense.amount}</strong><span>{expense.asset}</span></div></div>)}</div><button className="add-expense"><span>+</span> Add an expense <span className="soon-text">Available in the next build</span></button></section><section className="dashboard-card order-preview-card"><div className="card-header"><div><span className="card-kicker">The decision layer</span><h2>Spend order</h2></div><a className="card-link" href="/app/spend-order">View all <ArrowRight size={14} /></a></div><p className="card-lede">Which asset should cover the next expense?</p><div className="order-mini-list">{spendOrder.slice(0, 3).map(asset => <MiniOrderRow asset={asset} market={market} portfolio={portfolio} key={asset.symbol} />)}</div></section></div>
+    <div className="dashboard-secondary-grid"><section className="dashboard-card expenses-card"><div className="card-header"><div><span className="card-kicker">Coming up</span><h2>Planned expenses</h2></div><button className="card-link" onClick={() => setShowExpenseForm(value => !value)}>{showExpenseForm ? 'Close' : 'Manage'} <ArrowRight size={14} /></button></div>{showExpenseForm && <form className="expense-form" onSubmit={addExpense}><label>Name<input value={form.label} onChange={event => setForm({ ...form, label: event.target.value })} placeholder="e.g. Phone bill" /></label><label>Amount (€)<input type="number" min="0.01" step="0.01" value={form.amount} onChange={event => setForm({ ...form, amount: event.target.value })} placeholder="55" /></label><label>Due in (days)<input type="number" min="0" value={form.offsetDays} onChange={event => setForm({ ...form, offsetDays: event.target.value })} /></label><label>Asset<select value={form.asset} onChange={event => setForm({ ...form, asset: event.target.value })}><option>USDC</option><option>SOL</option><option>JUP</option><option>BONK</option></select></label><label>Repeats<select value={form.recurrence} onChange={event => setForm({ ...form, recurrence: event.target.value as Expense['recurrence'] })}><option value="once">One time</option><option value="monthly">Monthly</option></select></label><button className="expense-submit" type="submit">Save expense</button><button className="expense-cancel" type="button" onClick={() => setShowExpenseForm(false)}>Cancel</button></form>}<div className="expense-list">{expenses.map(expense => <div className="expense-row" key={expense.id}><div className={`expense-icon expense-icon--${expense.tone}`}><ReceiptText size={15} /></div><div className="expense-name"><strong>{expense.label}</strong><span>{expense.date} · {expense.recurrence === 'monthly' ? 'monthly' : 'planned'}</span></div><div className="expense-amount"><strong>{expense.amount}</strong><span>{expense.asset}</span></div>{expense.id.startsWith('user-') && <button className="expense-delete" aria-label={`Remove ${expense.label}`} onClick={() => setExpenses(current => current.filter(item => item.id !== expense.id))}><Trash2 size={14} /></button>}</div>)}</div><button className="add-expense" onClick={() => setShowExpenseForm(true)}><span>+</span> Add an expense</button></section><section className="dashboard-card order-preview-card"><div className="card-header"><div><span className="card-kicker">The decision layer</span><h2>Spend order</h2></div><a className="card-link" href="/app/spend-order">View all <ArrowRight size={14} /></a></div><p className="card-lede">Which asset should cover the next expense?</p><div className="order-mini-list">{spendOrder.slice(0, 3).map(asset => <MiniOrderRow asset={asset} market={market} portfolio={portfolio} key={asset.symbol} />)}</div></section></div>
     {wallet.error && <div className="wallet-alert"><CircleAlert size={15} /><span>{wallet.error}</span><button onClick={() => void wallet.refresh()}>Retry</button></div>}
     <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>{hasLiveRunway ? `Runway uses ${formatCurrency(portfolio.total)} of supported holdings divided by a €${DAILY_BUDGET.toFixed(2)} daily budget. Unknown tokens are excluded; the chart curve remains illustrative.` : wallet.snapshot ? 'Wallet connected, but live runway is waiting for supported prices. Unknown tokens are excluded from the calculation.' : 'Wallet balances and runway are preview data. Connect Phantom for a read-only Solana snapshot.'}</span><a href="/">Learn about the data model <ExternalLink size={13} /></a></div>
   </div>

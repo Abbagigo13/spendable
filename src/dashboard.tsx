@@ -14,9 +14,12 @@ import {
   Gauge,
   Layers3,
   Menu,
+  Moon,
   ReceiptText,
   RefreshCw,
+  Settings2,
   SlidersHorizontal,
+  Sun,
   TrendingUp,
   Trash2,
   Wallet,
@@ -129,35 +132,46 @@ function loadExpenses(): Expense[] {
 
 export function DashboardApp() {
   const [mobileOpen, setMobileOpen] = useState(false)
-  const isSpendOrder = window.location.pathname.includes('spend-order')
+  const pathname = window.location.pathname
+  const isSpendOrder = pathname.includes('spend-order')
+  const isExpenses = pathname.includes('/expenses')
+  const isScenarios = pathname.includes('/scenarios')
+  const isSettings = pathname.includes('/settings')
   const market = useMarketPrices()
   const wallet = useSolanaWallet()
   const [expenses, setExpenses] = useState<Expense[]>(loadExpenses)
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => window.localStorage.getItem('spendable.theme.v1') === 'dark' ? 'dark' : 'light')
 
   useEffect(() => {
     window.localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(expenses))
   }, [expenses])
 
+  useEffect(() => {
+    window.localStorage.setItem('spendable.theme.v1', theme)
+  }, [theme])
+
+  const activeTitle = isSpendOrder ? 'Spend order' : isExpenses ? 'Expenses' : isScenarios ? 'Scenarios' : isSettings ? 'Settings' : 'Overview'
+
   return (
-    <div className="dashboard-shell">
+    <div className={`dashboard-shell dashboard-shell--${theme}`}>
       <aside className={mobileOpen ? 'dashboard-sidebar dashboard-sidebar--open' : 'dashboard-sidebar'}>
         <div className="dashboard-brand-row"><a className="brand" href="/" aria-label="Back to Spendable home"><span className="brand-mark"><span /></span><span>spendable</span></a><button className="sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Close dashboard navigation"><X size={18} /></button></div>
         <div className="demo-badge"><span /> {wallet.address ? 'Connected wallet · read-only' : 'Wallet not connected · read-only'}</div>
         <nav className="dashboard-nav" aria-label="Dashboard navigation">
           <span className="dashboard-nav-label">Workspace</span>
-          <a className={!isSpendOrder ? 'dashboard-nav-item dashboard-nav-item--active' : 'dashboard-nav-item'} href="/app"><Layers3 size={16} /> Overview</a>
+          <a className={!isSpendOrder && !isExpenses && !isScenarios && !isSettings ? 'dashboard-nav-item dashboard-nav-item--active' : 'dashboard-nav-item'} href="/app"><Layers3 size={16} /> Overview</a>
           <a className={isSpendOrder ? 'dashboard-nav-item dashboard-nav-item--active' : 'dashboard-nav-item'} href="/app/spend-order"><Compass size={16} /> Spend order</a>
-          <a className="dashboard-nav-item dashboard-nav-item--muted" href="/app"><ReceiptText size={16} /> Expenses <span className="coming-pill">Soon</span></a>
-          <a className="dashboard-nav-item dashboard-nav-item--muted" href="/app"><BarChart3 size={16} /> Scenarios <span className="coming-pill">Soon</span></a>
+          <a className={isExpenses ? 'dashboard-nav-item dashboard-nav-item--active' : 'dashboard-nav-item'} href="/app/expenses"><ReceiptText size={16} /> Expenses</a>
+          <a className={isScenarios ? 'dashboard-nav-item dashboard-nav-item--active' : 'dashboard-nav-item'} href="/app/scenarios"><BarChart3 size={16} /> Scenarios</a>
           <span className="dashboard-nav-label dashboard-nav-label--lower">Account</span>
-          <a className="dashboard-nav-item dashboard-nav-item--muted" href="/app"><SlidersHorizontal size={16} /> Settings</a>
+          <a className={isSettings ? 'dashboard-nav-item dashboard-nav-item--active' : 'dashboard-nav-item'} href="/app/settings"><Settings2 size={16} /> Settings</a>
         </nav>
         <div className="sidebar-bottom"><div className="sidebar-help"><CircleAlert size={16} /><div><strong>Built for decisions</strong><span>Not a trading terminal.</span></div></div><a className="back-home" href="/"><ArrowRight size={14} /> Back to landing page</a></div>
       </aside>
       {mobileOpen && <button className="sidebar-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation overlay" />}
       <main className="dashboard-main">
-        <header className="dashboard-topbar"><button className="dashboard-menu" onClick={() => setMobileOpen(true)} aria-label="Open dashboard navigation"><Menu size={20} /></button><div className="dashboard-breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{isSpendOrder ? 'Spend order' : 'Overview'}</strong></div><div className="topbar-actions"><span className={market.error || wallet.error ? 'data-freshness data-freshness--error' : 'data-freshness'}><span /> {wallet.loading ? 'Wallet data refreshing' : marketStatus(market)}</span><button id="wallet-connect" className="wallet-chip" onClick={() => wallet.address ? void wallet.disconnect() : void wallet.connect()} title={wallet.address ? 'Disconnect wallet' : 'Connect a read-only wallet'}><span className="wallet-chip-icon">◎</span><span>{wallet.address ? shortAddress(wallet.address) : wallet.connecting ? 'Connecting...' : 'Connect wallet'}</span><ChevronRight size={13} /></button></div></header>
-        {isSpendOrder ? <SpendOrderView market={market} wallet={wallet} /> : <RunwayView market={market} wallet={wallet} expenses={expenses} setExpenses={setExpenses} />}
+        <header className="dashboard-topbar"><button className="dashboard-menu" onClick={() => setMobileOpen(true)} aria-label="Open dashboard navigation"><Menu size={20} /></button><div className="dashboard-breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{activeTitle}</strong></div><div className="topbar-actions"><span className={market.error || wallet.error ? 'data-freshness data-freshness--error' : 'data-freshness'}><span /> {wallet.loading ? 'Wallet data refreshing' : marketStatus(market)}</span><button id="wallet-connect" className="wallet-chip" onClick={() => wallet.address ? void wallet.disconnect() : void wallet.connect()} title={wallet.address ? 'Disconnect wallet' : 'Connect a read-only wallet'}><span className="wallet-chip-icon">◎</span><span>{wallet.address ? shortAddress(wallet.address) : wallet.connecting ? 'Connecting...' : 'Connect wallet'}</span><ChevronRight size={13} /></button></div></header>
+        {isSpendOrder ? <SpendOrderView market={market} wallet={wallet} /> : isExpenses ? <ExpensesView expenses={expenses} setExpenses={setExpenses} /> : isScenarios ? <ScenariosView market={market} wallet={wallet} expenses={expenses} /> : isSettings ? <SettingsView theme={theme} setTheme={setTheme} wallet={wallet} /> : <RunwayView market={market} wallet={wallet} expenses={expenses} setExpenses={setExpenses} />}
       </main>
     </div>
   )
@@ -308,6 +322,36 @@ function getRunway(portfolio: LivePortfolio, expenses: Expense[], solShock = 0) 
     days: depletionDay ?? 365,
     downsideDays: downsideDay ?? 365,
   }
+}
+
+function ExpenseForm({ setExpenses, onDone }: { setExpenses: React.Dispatch<React.SetStateAction<Expense[]>>; onDone?: () => void }) {
+  const [form, setForm] = useState({ label: '', amount: '', offsetDays: '7', asset: 'USDC', recurrence: 'once' as Expense['recurrence'] })
+  const addExpense = (event: React.FormEvent) => {
+    event.preventDefault()
+    const amountValue = Number(form.amount)
+    const offsetDays = Number(form.offsetDays)
+    if (!form.label.trim() || !Number.isFinite(amountValue) || amountValue <= 0 || !Number.isFinite(offsetDays) || offsetDays < 0) return
+    setExpenses(current => [...current, { id: `user-${Date.now()}`, label: form.label.trim(), date: `In ${offsetDays}d`, amount: `€${amountValue.toFixed(2)}`, amountValue, offsetDays, asset: form.asset, tone: form.asset === 'USDC' ? 'stable' : 'sol', recurrence: form.recurrence }])
+    setForm({ label: '', amount: '', offsetDays: '7', asset: 'USDC', recurrence: 'once' })
+    onDone?.()
+  }
+  return <form className="expense-form expense-form--page" onSubmit={addExpense}><label>Name<input required value={form.label} onChange={event => setForm({ ...form, label: event.target.value })} placeholder="e.g. Phone bill" /></label><label>Amount (€)<input required type="number" min="0.01" step="0.01" value={form.amount} onChange={event => setForm({ ...form, amount: event.target.value })} placeholder="55" /></label><label>Due in (days)<input required type="number" min="0" value={form.offsetDays} onChange={event => setForm({ ...form, offsetDays: event.target.value })} /></label><label>Asset<select value={form.asset} onChange={event => setForm({ ...form, asset: event.target.value })}><option>USDC</option><option>SOL</option><option>JUP</option><option>BONK</option></select></label><label>Repeats<select value={form.recurrence} onChange={event => setForm({ ...form, recurrence: event.target.value as Expense['recurrence'] })}><option value="once">One time</option><option value="monthly">Monthly</option></select></label><button className="expense-submit" type="submit">Save expense</button></form>
+}
+
+function ExpensesView({ expenses, setExpenses }: { expenses: Expense[]; setExpenses: React.Dispatch<React.SetStateAction<Expense[]>> }) {
+  return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> Planning</div><h1>Your expenses, <em>in view.</em></h1><p>Keep the commitments that shape your runway in one place.</p></div></div><section className="dashboard-card page-card"><div className="card-header"><div><span className="card-kicker">Add a commitment</span><h2>Plan a real expense</h2></div><span className="page-card-note">Saved on this device</span></div><ExpenseForm setExpenses={setExpenses} /><div className="page-section-heading"><div><span className="card-kicker">Saved schedule</span><h2>{expenses.length ? `${expenses.length} expense${expenses.length === 1 ? '' : 's'}` : 'No expenses yet'}</h2></div></div>{expenses.length ? <div className="expense-list expense-list--page">{expenses.map(expense => <div className="expense-row" key={expense.id}><div className={`expense-icon expense-icon--${expense.tone}`}><ReceiptText size={15} /></div><div className="expense-name"><strong>{expense.label}</strong><span>{expense.date} · {expense.recurrence === 'monthly' ? 'monthly' : 'one time'}</span></div><div className="expense-amount"><strong>{expense.amount}</strong><span>{expense.asset}</span></div><button className="expense-delete" aria-label={`Remove ${expense.label}`} onClick={() => setExpenses(current => current.filter(item => item.id !== expense.id))}><Trash2 size={14} /></button></div>)}</div> : <div className="page-empty-state"><ReceiptText size={22} /><strong>Your schedule is empty.</strong><span>Add rent, subscriptions or any recurring commitment to make runway practical.</span></div>}</section></div>
+}
+
+function ScenariosView({ market, wallet, expenses }: { market: MarketState; wallet: WalletState; expenses: Expense[] }) {
+  const portfolio = getLivePortfolio(wallet.snapshot, market)
+  const base = getRunway(portfolio, expenses)
+  const downside = getRunway(portfolio, expenses, 0.2)
+  const live = Boolean(wallet.snapshot && portfolio.pricedCount > 0 && base && downside)
+  return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> What if</div><h1>See the <em>trade-offs.</em></h1><p>Compare the runway impact of a SOL price shock using your live wallet and saved expenses.</p></div></div><section className="scenario-grid">{live ? <><article className="dashboard-card scenario-card"><span className="card-kicker">Base plan</span><strong>{base?.days} days</strong><p>Supported wallet value with your current €1,200 monthly budget and saved expense schedule.</p></article><article className="dashboard-card scenario-card scenario-card--amber"><span className="card-kicker">SOL -20%</span><strong>{downside?.downsideDays} days</strong><p>The same plan after reducing the priced SOL portion of your wallet by 20%.</p></article><article className="dashboard-card scenario-card"><span className="card-kicker">Difference</span><strong>{Math.max(0, (base?.days || 0) - (downside?.downsideDays || 0))} days</strong><p>Estimated runway change under this scenario. Unknown tokens stay excluded.</p></article></> : <div className="dashboard-card page-empty-state scenario-empty"><BarChart3 size={22} /><strong>Connect a wallet to run scenarios.</strong><span>This view uses live supported holdings, CoinGecko EUR prices and your saved expense schedule.</span></div>}</section><div className="dashboard-disclaimer"><CircleAlert size={15} /><span>Scenarios are calculations from public wallet data, market prices and your inputs. They are not investment advice.</span></div></div>
+}
+
+function SettingsView({ theme, setTheme, wallet }: { theme: 'light' | 'dark'; setTheme: React.Dispatch<React.SetStateAction<'light' | 'dark'>>; wallet: WalletState }) {
+  return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> Preferences</div><h1>Make it <em>yours.</em></h1><p>Control the way Spendable looks and review its privacy boundary.</p></div></div><section className="dashboard-card settings-list"><div className="settings-row"><div className="settings-icon">{theme === 'dark' ? <Moon size={17} /> : <Sun size={17} />}</div><div><strong>Appearance</strong><span>Choose a calm light or dark workspace.</span></div><div className="theme-switcher"><button className={theme === 'light' ? 'theme-button theme-button--active' : 'theme-button'} onClick={() => setTheme('light')}><Sun size={13} /> Light</button><button className={theme === 'dark' ? 'theme-button theme-button--active' : 'theme-button'} onClick={() => setTheme('dark')}><Moon size={13} /> Dark</button></div></div><div className="settings-row"><div className="settings-icon"><Wallet size={17} /></div><div><strong>Wallet access</strong><span>{wallet.address ? `Connected read-only: ${shortAddress(wallet.address)}` : 'No wallet connected. Spendable never requests private wallet material.'}</span></div><span className="settings-status">Read-only</span></div><div className="settings-row"><div className="settings-icon"><CircleAlert size={17} /></div><div><strong>Data sources</strong><span>CoinGecko market data and Solana RPC are used for live valuations. Expense data stays in browser storage.</span></div><span className="settings-status">Transparent</span></div></section></div>
 }
 
 function RunwayView({ market, wallet, expenses, setExpenses }: { market: MarketState; wallet: WalletState; expenses: Expense[]; setExpenses: React.Dispatch<React.SetStateAction<Expense[]>> }) {

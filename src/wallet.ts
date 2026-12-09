@@ -19,6 +19,8 @@ type WalletProvider = {
   removeListener?(event: string, handler: (publicKey?: { toString(): string } | null) => void): void
 }
 
+type ProviderId = 'phantom' | 'backpack' | 'solflare'
+
 type WalletState = {
   providerAvailable: boolean
   address: string | null
@@ -26,14 +28,18 @@ type WalletState = {
   connecting: boolean
   loading: boolean
   error: string | null
-  connect: () => Promise<void>
+  walletName: string | null
+  connect: (providerId?: ProviderId) => Promise<void>
   disconnect: () => Promise<void>
   refresh: () => Promise<void>
 }
 
-function getProvider() {
+function getProvider(providerId: ProviderId = 'phantom') {
   if (typeof window === 'undefined') return null
-  return (window as Window & { solana?: WalletProvider }).solana || null
+  const injected = window as Window & { solana?: WalletProvider; phantom?: { solana?: WalletProvider }; backpack?: WalletProvider; solflare?: WalletProvider }
+  if (providerId === 'backpack') return injected.backpack || null
+  if (providerId === 'solflare') return injected.solflare || null
+  return injected.phantom?.solana || injected.solana || null
 }
 
 async function fetchSnapshot(address: string, signal?: AbortSignal) {
@@ -47,6 +53,7 @@ async function fetchSnapshot(address: string, signal?: AbortSignal) {
 
 export function useSolanaWallet(): WalletState {
   const [provider, setProvider] = useState<WalletProvider | null>(null)
+  const [walletName, setWalletName] = useState<string | null>(null)
   const [address, setAddress] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<WalletSnapshot | null>(null)
   const [connecting, setConnecting] = useState(false)
@@ -67,10 +74,10 @@ export function useSolanaWallet(): WalletState {
     }
   }, [address])
 
-  const connect = useCallback(async () => {
-    const nextProvider = provider || getProvider()
+  const connect = useCallback(async (providerId: ProviderId = 'phantom') => {
+    const nextProvider = provider || getProvider(providerId)
     if (!nextProvider) {
-      setError('Install Phantom to connect a Solana wallet.')
+      setError(`Install ${providerId === 'solflare' ? 'Solflare' : providerId === 'backpack' ? 'Backpack' : 'Phantom'} to connect a Solana wallet.`)
       return
     }
 
@@ -81,6 +88,7 @@ export function useSolanaWallet(): WalletState {
       const nextAddress = response.publicKey?.toString() || nextProvider.publicKey?.toString()
       if (!nextAddress) throw new Error('The wallet did not return a public address.')
       setProvider(nextProvider)
+      setWalletName(providerId === 'solflare' ? 'Solflare' : providerId === 'backpack' ? 'Backpack' : 'Phantom')
       setAddress(nextAddress)
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : 'Wallet connection was not completed.')
@@ -95,6 +103,7 @@ export function useSolanaWallet(): WalletState {
     } finally {
       setAddress(null)
       setSnapshot(null)
+      setWalletName(null)
       setError(null)
     }
   }, [provider])
@@ -102,7 +111,10 @@ export function useSolanaWallet(): WalletState {
   useEffect(() => {
     const nextProvider = getProvider()
     setProvider(nextProvider)
-    if (nextProvider?.isConnected && nextProvider.publicKey) setAddress(nextProvider.publicKey.toString())
+    if (nextProvider?.isConnected && nextProvider.publicKey) {
+      setWalletName('Phantom')
+      setAddress(nextProvider.publicKey.toString())
+    }
   }, [])
 
   useEffect(() => {
@@ -122,5 +134,5 @@ export function useSolanaWallet(): WalletState {
     return () => provider.removeListener?.('accountChanged', handleAccountChanged)
   }, [provider])
 
-  return { providerAvailable: Boolean(provider), address, snapshot, connecting, loading, error, connect, disconnect, refresh }
+  return { providerAvailable: Boolean(provider), address, snapshot, connecting, loading, error, walletName, connect, disconnect, refresh }
 }

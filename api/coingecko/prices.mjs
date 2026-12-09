@@ -1,4 +1,4 @@
-import { handleCoinGeckoRequest } from '../../../server/coingecko.mjs'
+import { handleCoinGeckoRequest } from '../../server/coingecko.mjs'
 
 export default async function coinGeckoPrices(request, response) {
   if (response && typeof response.setHeader === 'function') {

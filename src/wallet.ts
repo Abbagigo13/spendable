@@ -75,7 +75,7 @@ export function useSolanaWallet(): WalletState {
   }, [address])
 
   const connect = useCallback(async (providerId: ProviderId = 'phantom') => {
-    const nextProvider = provider || getProvider(providerId)
+    const nextProvider = getProvider(providerId) || provider
     if (!nextProvider) {
       setError(`Install ${providerId === 'solflare' ? 'Solflare' : providerId === 'backpack' ? 'Backpack' : 'Phantom'} to connect a Solana wallet.`)
       return

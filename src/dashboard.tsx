@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   ArrowDownRight,
   ArrowRight,
@@ -144,7 +144,7 @@ function loadExpenses(): Expense[] {
 export function DashboardApp() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [walletModal, setWalletModal] = useState<'connect' | 'disconnect' | null>(null)
-  const pathname = window.location.pathname
+  const [pathname, setPathname] = useState(() => window.location.pathname)
   const isSpendOrder = pathname.includes('spend-order')
   const isExpenses = pathname.includes('/expenses')
   const isScenarios = pathname.includes('/scenarios')
@@ -153,6 +153,32 @@ export function DashboardApp() {
   const wallet = useSolanaWallet()
   const [expenses, setExpenses] = useState<Expense[]>(loadExpenses)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => window.localStorage.getItem('spendable.theme.v1') === 'dark' ? 'dark' : 'light')
+
+  const navigate = useCallback((nextPath: string) => {
+    if (nextPath === window.location.pathname) return
+    window.history.pushState({}, '', nextPath)
+    setPathname(nextPath)
+    setMobileOpen(false)
+  }, [])
+
+  useEffect(() => {
+    const handlePopState = () => setPathname(window.location.pathname)
+    const handleInternalLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const target = event.target instanceof Element ? event.target.closest('a') : null
+      if (!target || target.target === '_blank' || target.hasAttribute('download')) return
+      const url = new URL(target.href, window.location.href)
+      if (url.origin !== window.location.origin || !url.pathname.startsWith('/app')) return
+      event.preventDefault()
+      navigate(`${url.pathname}${url.search}${url.hash}`)
+    }
+    window.addEventListener('popstate', handlePopState)
+    document.addEventListener('click', handleInternalLink)
+    return () => {
+      window.removeEventListener('popstate', handlePopState)
+      document.removeEventListener('click', handleInternalLink)
+    }
+  }, [navigate])
 
   useEffect(() => {
     window.localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(expenses))

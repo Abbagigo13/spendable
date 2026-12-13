@@ -1,123 +1,111 @@
 # Spendable
 
-Spendable is a Solana wallet runway and spending-planning app for people who hold crypto but need to pay for real life.
+**Turn your Solana wallet into a spending plan.**
 
-> Turn your crypto wallet into a spending plan.
+Spendable is a read-only web app for people who hold crypto but have to pay for real life. Most wallets answer "what do I own?" Spendable answers "how long will it last, and which asset should I use first?"
 
-## What we are building
+- **Live app:** https://spendable-self.vercel.app
+- **Demo video:** [ADD YOUR VIDEO LINK HERE]
+- **Built for:** the Superteam Earn bounty *Long Tail: Consumer Apps with CoinGecko Data*
 
-Most crypto wallets answer **what do I own?** Spendable answers the more useful question: **what can I safely afford, and which asset should I use?**
+## Screenshots
 
-A user connects a Solana wallet, sets a monthly budget and adds upcoming expenses. Spendable combines wallet holdings with CoinGecko market data to estimate runway, compare assets by liquidity and volatility, explain unrealised PnL, and recommend a practical spending order. When the user is ready to pay, the app can create a Solana payment request without taking custody of funds.
+| Overview | Spend order |
+| --- | --- |
+| ![Overview](docs/screenshots/overview.png) | ![Spend order](docs/screenshots/spend-order.png) |
+| **Expenses** | **Scenarios** |
+| ![Expenses](docs/screenshots/expenses.png) | ![Scenarios](docs/screenshots/scenarios.png) |
 
-Spendable is not an exchange, an investment adviser or an auto-trading bot. It is a read-only decision layer that helps a person understand the consequences of spending or selling a particular asset.
+## What it does
 
-## The problem
+1. **Connect a wallet (read-only).** Phantom gives Spendable your public address only. It never asks for a seed phrase or private key and never requests a signature.
+2. **Read real holdings.** A server route reads your SOL balance and SPL token accounts from Solana RPC.
+3. **Price them with CoinGecko.** Supported holdings are valued in EUR with live CoinGecko prices.
+4. **Set a monthly budget and add expenses.** One-time or monthly expenses are saved in your browser only.
+5. **See your runway.** Wallet value is spent down by your daily budget and your scheduled expenses, and the app shows how many days that lasts, including a "what if SOL falls 20%" scenario.
+6. **Get a spend order.** Your holdings are ranked by what is sensible to use first, with a plain-language reason built from live market data.
 
-Crypto portfolio screens are built around balances, charts and token prices. They rarely answer the everyday questions that matter to a crypto-paid worker, freelancer or stablecoin user:
+Nothing is simulated. When no wallet is connected, the app shows empty states instead of made-up balances.
 
-- Can my wallet cover rent and groceries this month?
-- How many days of expenses does my current balance represent?
-- Should I spend USDC, sell SOL or touch a less liquid token?
-- What happens to my runway if SOL drops 20%?
-- Will selling this asset realise a large loss or create avoidable slippage?
+## How CoinGecko is used
 
-The information exists, but it is fragmented across wallet apps, market-data sites and spreadsheets. A user has to interpret it alone.
+CoinGecko is the source of every price and market signal in the app.
 
-## The solution
+- **Endpoint:** `/simple/price`, called from our own server route `GET /api/coingecko/prices`. The browser never talks to CoinGecko directly, so the API key stays server-side.
+- **Data used:** current EUR price, 24h price change and 24h trading volume for each asset.
+- **Portfolio value and runway:** token balances from the wallet are multiplied by live CoinGecko prices.
+- **Spend-order ranking:** liquidity comes from 24h trading volume (very high at €1B+, high at €100M+, medium at €10M+). Volatility comes from the 24h price change (stablecoins are checked against their peg). Stablecoins rank first, then higher liquidity and lower volatility. The reason text for each asset quotes the real numbers.
+- **Live market board:** a watchlist of crypto and tokenized-stock assets priced from CoinGecko, kept separate from the wallet valuation.
+- **Attribution:** "Powered by CoinGecko API" is shown with a link to CoinGecko wherever the data drives a decision.
 
-Spendable translates wallet and market data into a clear next action:
+## How Solana is used
 
-1. Connect a Solana wallet.
-2. Set monthly spending and add expenses.
-3. Read holdings and market data.
-4. Calculate runway and compare spending options.
-5. Explain the recommendation and its evidence.
-6. Create an optional Solana payment request.
+- **Wallet connection:** Phantom-compatible, public address only.
+- **Onchain data:** a server route calls Solana RPC (`getBalance` and `getTokenAccountsByOwner`) to read the real SOL balance and SPL token accounts.
+- **Supported tokens:** SOL, USDC, JUP and BONK are mapped to CoinGecko IDs and valued. Any other token is counted as "unpriced" and excluded from totals rather than guessed.
 
-The product leads with the recommendation and keeps the supporting data visible. Every recommendation shows its assumptions, timestamp and data sources.
+## Tech stack
 
-## Who it is for
+- React + TypeScript + Vite
+- Node.js server routes (Vercel Functions under `api/`, plus a local Node server)
+- CoinGecko API and Solana JSON-RPC
 
-The first users are:
-
-- freelancers and contractors paid in SOL or stablecoins;
-- crypto-native workers budgeting household expenses;
-- people who hold several Solana assets but do not know which one is practical to sell;
-- users who want a simple wallet health check without opening a trading terminal.
-
-The product is deliberately not aimed at professional traders. Traders need execution tools and deep market analytics. Spendable is for people making a spending decision.
-
-## Core MVP
-
-- Solana wallet connection with read-only analysis.
-- Wallet holdings and fiat portfolio value.
-- Monthly budget and one-off or recurring expenses.
-- Days-of-runway calculation.
-- Spend-order ranking using liquidity, volatility, value and unrealised PnL.
-- What-if scenario for price or budget changes.
-- Data freshness and transparent recommendation reasons.
-- Solana payment-request flow or wallet hand-off.
-- CoinGecko attribution wherever CoinGecko data is shown.
-
-## Product principles
-
-- **Answer first.** Show what the user should consider doing before showing charts.
-- **Explain every recommendation.** No unexplained risk score.
-- **Read-only by default.** Never request a private key or seed phrase.
-- **Real data only.** Do not fabricate balances, prices or liquidity.
-- **Beginner-readable.** Replace jargon with plain explanations.
-- **Progressive disclosure.** Keep the main view calm and place technical detail behind expandable sections.
-
-## Technology direction
-
-- TypeScript and React/Next.js.
-- Solana wallet adapter and Solana Pay-compatible payment hand-off.
-- Server-side CoinGecko API integration.
-- Solana RPC for wallet and transaction data where needed.
-- A small calculation layer for runway, spend order and scenarios.
-- Responsive web UI with mobile-first interaction patterns.
-
-## Quick start
+## Run it locally
 
 ```bash
+git clone https://github.com/Abbagigo13/spendable.git
+cd spendable
 npm install
-cp .env.example .env.local
+cp .env.example .env.local   # on Windows PowerShell: Copy-Item .env.example .env.local
+```
+
+Edit `.env.local` and set your CoinGecko API key, then:
+
+```bash
 npm run dev
 ```
 
-See [docs/Setup.md](docs/Setup.md) for the full setup guide. The product and technical decisions are documented in the files below.
+Open the address Vite prints (usually http://localhost:5173) and go to `/app`.
 
-## Hosting on Vercel
+### Environment variables
 
-Spendable is Vercel-ready: the Vite frontend builds to `dist`, and the CoinGecko and Solana endpoints run as small Node.js Functions under `api/`. Import the public repository into Vercel, set `COINGECKO_API_KEY` and optionally `SOLANA_RPC_URL` in the deployment environment, then deploy. See [docs/Setup.md](docs/Setup.md#vercel-deployment) for the route checks and secret boundary.
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `COINGECKO_API_KEY` | Yes | CoinGecko API key. Server-side only, never sent to the browser. |
+| `SOLANA_RPC_URL` | Recommended for production | Solana RPC endpoint. Defaults to the public mainnet endpoint, which is rate-limited and often blocked from cloud hosts. Use a Helius, QuickNode or similar URL when deploying. |
 
-## Current build status
+Note: when running `npm run dev`, only `COINGECKO_API_KEY` is read from `.env.local`. `SOLANA_RPC_URL` is read from the environment when deployed (for example on Vercel).
 
-The current build includes a polished responsive landing page, a runway overview at `/app`, an explainable spend-order view at `/app/spend-order`, live CoinGecko market prices and a read-only Phantom-compatible Solana connection. The connected snapshot resolves supported SOL, USDC, JUP and BONK holdings into live EUR portfolio value and calculates wallet-aware runway from the €1,200 monthly budget. The runway chart deducts the saved expense schedule over time and supports a selectable base or SOL -20% scenario. The expense planner starts empty: users add one-time or monthly expenses, which persist in versioned browser storage on their device. Unknown token mints remain explicitly unpriced. Disconnected states do not fabricate wallet balances, portfolio values, runway estimates or planned expenses. Transaction signing is not implemented.
+### Useful commands
 
-## Documentation map
+```bash
+npm run check   # type-check
+npm run build   # production build
+```
 
-- [Product requirements](docs/PRD.md)
-- [Design system and UX](docs/DESIGN.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [API reference](docs/API.md)
-- [Agent and contributor guide](docs/AGENTS.md)
-- [Project implementation](docs/Project%20Implementation.md)
-- [Setup](docs/Setup.md)
-- [Feature development](docs/Feature%20Development.md)
-- [Authentication and security](docs/Authentication%20%26%20Security.md)
-- [MCP connection](docs/MCP%20Connection.md)
-- [Integrations](docs/Integrations.md)
-- [Testing and QA](docs/Testing%20%26%20QA.md)
-- [Debugging](docs/Debugging.md)
+## Deploy on Vercel
 
-## Hackathon alignment
+Import the repository, set `COINGECKO_API_KEY` and `SOLANA_RPC_URL` in the project's environment variables, and deploy. See [docs/Setup.md](docs/Setup.md) for details.
 
-Spendable uses CoinGecko as a core product dependency for prices, historical data, liquidity and market context. It uses Solana through wallet connection, Solana wallet data and an optional payment flow. The experience is designed for a clear three-minute demo: connect a wallet, set a budget, see runway, compare assets, run a scenario and create a payment request.
+## Privacy and safety
 
-CoinGecko API keys must remain server-side and must never be committed. This project should include an `.env.example`, a public GitHub repository, a live demo, screenshots and a short demo video before submission.
+- Read-only: no signing, no custody, no private keys.
+- Expenses and the monthly budget stay in your browser's local storage.
+- Spendable provides calculations and educational information, not financial, tax or investment advice. Market data can be delayed or incomplete.
 
-## Disclaimer
+## Current limitations
 
-Spendable provides calculations and educational information, not financial, tax or investment advice. Market data can be delayed or incomplete. The user remains responsible for reviewing every transaction in their wallet before signing.
+- Only SOL, USDC, JUP and BONK are valued. Other tokens appear as unpriced.
+- Runway and ranking use 24h change and 24h volume, not long-term price history or profit and loss.
+- Spendable does not create payments or sign transactions yet.
+- Prices are in EUR only.
+
+## Roadmap
+
+- Price any Solana token by its mint address using CoinGecko's onchain token data.
+- Create a Solana Pay request for a planned expense.
+- Add historical price data to the volatility score.
+
+## More documentation
+
+Product, design, architecture and API notes are in the [docs](docs) folder.

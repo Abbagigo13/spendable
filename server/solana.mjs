@@ -1,12 +1,12 @@
 const DEFAULT_RPC_URL = 'https://api.mainnet-beta.solana.com'
-const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss627VQ5DA'
+const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 const CACHE_TTL_MS = 15_000
 const cache = new Map()
 
 const SUPPORTED_TOKENS = {
-  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1: { symbol: 'USDC', name: 'USD Coin', coingeckoId: 'usd-coin' },
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: { symbol: 'USDC', name: 'USD Coin', coingeckoId: 'usd-coin' },
   JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN: { symbol: 'JUP', name: 'Jupiter', coingeckoId: 'jupiter-exchange-solana' },
-  DezXAZ8z7PnrnRJjz3wXBoRgixCa6c1rYbG8S5P3w: { symbol: 'BONK', name: 'Bonk', coingeckoId: 'bonk' },
+  DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263: { symbol: 'BONK', name: 'Bonk', coingeckoId: 'bonk' },
 }
 
 class SolanaError extends Error {
@@ -66,16 +66,19 @@ async function rpcRequest(method, params) {
     })
 
     if (!response.ok) {
+      console.error(`[spendable] Solana RPC ${method} failed with HTTP ${response.status}`)
       throw new SolanaError(502, 'SOLANA_RPC_UNAVAILABLE', 'Wallet data could not be refreshed.', true)
     }
 
     const payload = await response.json()
     if (payload.error) {
+      console.error(`[spendable] Solana RPC ${method} returned an error: ${JSON.stringify(payload.error)}`)
       throw new SolanaError(502, 'SOLANA_RPC_UNAVAILABLE', 'Wallet data could not be refreshed.', true)
     }
     return payload.result
   } catch (error) {
     if (error instanceof SolanaError) throw error
+    console.error(`[spendable] Solana RPC ${method} threw: ${error?.message || error}`)
     throw new SolanaError(502, 'SOLANA_RPC_UNAVAILABLE', 'Wallet data could not be refreshed.', true)
   } finally {
     clearTimeout(timeout)

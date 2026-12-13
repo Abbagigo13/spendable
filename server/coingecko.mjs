@@ -68,6 +68,7 @@ async function fetchCoinGecko(ids, vsCurrencies) {
     ids: ids.join(','),
     vs_currencies: vsCurrencies.join(','),
     include_24hr_change: 'true',
+    include_24hr_vol: 'true',
     include_last_updated_at: 'true',
   })
   const controller = new AbortController()
@@ -135,10 +136,16 @@ function normalisePriceResponse(payload, ids, vsCurrencies) {
       return [currency, typeof source[key] === 'number' ? source[key] : null]
     }))
 
+    const volumes = Object.fromEntries(vsCurrencies.map((currency) => {
+      const key = `${currency}_24h_vol`
+      return [currency, typeof source[key] === 'number' ? source[key] : null]
+    }))
+
     return {
       id,
       prices: values,
       change24h: changes,
+      volume24h: volumes,
       lastUpdatedAt: typeof source.last_updated_at === 'number'
         ? new Date(source.last_updated_at * 1_000).toISOString()
         : null,

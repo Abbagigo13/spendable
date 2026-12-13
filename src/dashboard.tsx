@@ -114,10 +114,28 @@ type Expense = { id: string; label: string; date: string; amount: string; amount
 const defaultExpenses: Expense[] = []
 
 const marketIds = [...new Set([...spendOrder.map(asset => asset.id), ...marketWatchlist.map(asset => asset.id)])].join(',')
-const MONTHLY_BUDGET = 1200
+const DEFAULT_MONTHLY_BUDGET = 1200
+const BUDGET_STORAGE_KEY = 'spendable.budget.v1'
 const DAYS_PER_MONTH = 30.4375
-const DAILY_BUDGET = MONTHLY_BUDGET / DAYS_PER_MONTH
 const EXPENSES_STORAGE_KEY = 'spendable.expenses.v1'
+
+function loadBudget(): number {
+  if (typeof window === 'undefined') return DEFAULT_MONTHLY_BUDGET
+  try {
+    const stored = Number(window.localStorage.getItem(BUDGET_STORAGE_KEY))
+    return Number.isFinite(stored) && stored >= 1 && stored <= 1_000_000 ? stored : DEFAULT_MONTHLY_BUDGET
+  } catch {
+    return DEFAULT_MONTHLY_BUDGET
+  }
+}
+
+function formatBudget(value: number) {
+  return new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: Number.isInteger(value) ? 0 : 2 }).format(value)
+}
+
+function dayWord(count: number) {
+  return count === 1 ? 'day' : 'days'
+}
 
 type WalletState = ReturnType<typeof useSolanaWallet>
 
@@ -153,6 +171,7 @@ export function DashboardApp() {
   const market = useMarketPrices()
   const wallet = useSolanaWallet()
   const [expenses, setExpenses] = useState<Expense[]>(loadExpenses)
+  const [monthlyBudget, setMonthlyBudget] = useState<number>(loadBudget)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => window.localStorage.getItem('spendable.theme.v1') === 'dark' ? 'dark' : 'light')
 
   const navigate = useCallback((nextPath: string) => {
@@ -186,6 +205,10 @@ export function DashboardApp() {
   }, [expenses])
 
   useEffect(() => {
+    window.localStorage.setItem(BUDGET_STORAGE_KEY, String(monthlyBudget))
+  }, [monthlyBudget])
+
+  useEffect(() => {
     window.localStorage.setItem('spendable.theme.v1', theme)
   }, [theme])
 
@@ -214,7 +237,7 @@ export function DashboardApp() {
       {mobileOpen && <button className="sidebar-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation overlay" />}
       <main className="dashboard-main">
         <header className="dashboard-topbar"><button className="dashboard-menu" onClick={() => setMobileOpen(true)} aria-label="Open dashboard navigation"><Menu size={20} /></button><div className="dashboard-breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{activeTitle}</strong></div><div className="topbar-actions"><span className={market.error || wallet.error ? 'data-freshness data-freshness--error' : 'data-freshness'}><span /> {wallet.loading ? 'Wallet data refreshing' : marketStatus(market)}</span><button id="wallet-connect" className="wallet-chip" onClick={() => setWalletModal(wallet.address ? 'disconnect' : 'connect')} title={wallet.address ? 'Manage connected wallet' : 'Connect a read-only wallet'}><span className="wallet-chip-icon">◎</span><span>{wallet.address ? shortAddress(wallet.address) : wallet.connecting ? 'Connecting...' : 'Connect wallet'}</span><ChevronRight size={13} /></button></div></header>
-        {isSpendOrder ? <SpendOrderView market={market} wallet={wallet} /> : isExpenses ? <ExpensesView expenses={expenses} setExpenses={setExpenses} /> : isScenarios ? <ScenariosView market={market} wallet={wallet} expenses={expenses} /> : isSettings ? <SettingsView theme={theme} setTheme={setTheme} wallet={wallet} /> : <RunwayView market={market} wallet={wallet} expenses={expenses} setExpenses={setExpenses} />}
+        {isSpendOrder ? <SpendOrderView market={market} wallet={wallet} /> : isExpenses ? <ExpensesView expenses={expenses} setExpenses={setExpenses} /> : isScenarios ? <ScenariosView market={market} wallet={wallet} expenses={expenses} monthlyBudget={monthlyBudget} /> : isSettings ? <SettingsView theme={theme} setTheme={setTheme} wallet={wallet} monthlyBudget={monthlyBudget} setMonthlyBudget={setMonthlyBudget} /> : <RunwayView market={market} wallet={wallet} expenses={expenses} setExpenses={setExpenses} monthlyBudget={monthlyBudget} />}
       </main>
       {walletModal === 'connect' && <WalletModal mode="connect" wallet={wallet} onClose={() => setWalletModal(null)} />}
       {walletModal === 'disconnect' && <WalletModal mode="disconnect" wallet={wallet} onClose={() => setWalletModal(null)} />}
@@ -357,16 +380,16 @@ function getScheduledExpenses(expenses: Expense[], horizon = 365) {
   })
 }
 
-function balanceAtDay(startingValue: number, day: number, solValue: number, solShock: number, expenses: Expense[]) {
+function balanceAtDay(startingValue: number, day: number, solValue: number, solShock: number, expenses: Expense[], dailyBudget: number) {
   const shockedStart = Math.max(0, startingValue - solValue * solShock)
   const scheduledExpenses = getScheduledExpenses(expenses, day).reduce((sum, expense) => sum + expense.amountValue, 0)
-  return Math.max(0, shockedStart - DAILY_BUDGET * day - scheduledExpenses)
+  return Math.max(0, shockedStart - dailyBudget * day - scheduledExpenses)
 }
 
-function buildProjection(portfolio: LivePortfolio, rangeDays: number, solShock: number, expenses: Expense[]): ProjectionPoint[] {
+function buildProjection(portfolio: LivePortfolio, rangeDays: number, solShock: number, expenses: Expense[], dailyBudget: number): ProjectionPoint[] {
   const solValue = portfolio.holdings.find(holding => holding.coingeckoId === 'solana')?.value || 0
   const steps = [0, Math.round(rangeDays / 3), Math.round((rangeDays * 2) / 3), rangeDays]
-  return steps.map(day => ({ day, balance: balanceAtDay(portfolio.total, day, solValue, solShock, expenses) }))
+  return steps.map(day => ({ day, balance: balanceAtDay(portfolio.total, day, solValue, solShock, expenses, dailyBudget) }))
 }
 
 function getProjectionPath(points: ProjectionPoint[], height = 250) {
@@ -379,11 +402,11 @@ function getProjectionPath(points: ProjectionPoint[], height = 250) {
   return { line, fill: `${line} L800,${height} L0,${height} Z`, maxBalance }
 }
 
-function getRunway(portfolio: LivePortfolio, expenses: Expense[], solShock = 0) {
+function getRunway(portfolio: LivePortfolio, expenses: Expense[], dailyBudget: number, solShock = 0) {
   if (portfolio.total <= 0) return null
   const solValue = portfolio.holdings.find(holding => holding.coingeckoId === 'solana')?.value || 0
-  const depletionDay = Array.from({ length: 366 }, (_, day) => day).find(day => balanceAtDay(portfolio.total, day, solValue, solShock, expenses) <= 0)
-  const downsideDay = Array.from({ length: 366 }, (_, day) => day).find(day => balanceAtDay(portfolio.total, day, solValue, 0.2, expenses) <= 0)
+  const depletionDay = Array.from({ length: 366 }, (_, day) => day).find(day => balanceAtDay(portfolio.total, day, solValue, solShock, expenses, dailyBudget) <= 0)
+  const downsideDay = Array.from({ length: 366 }, (_, day) => day).find(day => balanceAtDay(portfolio.total, day, solValue, 0.2, expenses, dailyBudget) <= 0)
   return {
     days: depletionDay ?? 365,
     downsideDays: downsideDay ?? 365,
@@ -408,16 +431,24 @@ function ExpensesView({ expenses, setExpenses }: { expenses: Expense[]; setExpen
   return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> Planning</div><h1>Your expenses, <em>in view.</em></h1><p>Keep the commitments that shape your runway in one place.</p></div></div><section className="dashboard-card page-card"><div className="card-header"><div><span className="card-kicker">Add a commitment</span><h2>Plan a real expense</h2></div><span className="page-card-note">Saved on this device</span></div><ExpenseForm setExpenses={setExpenses} /><div className="page-section-heading"><div><span className="card-kicker">Saved schedule</span><h2>{expenses.length ? `${expenses.length} expense${expenses.length === 1 ? '' : 's'}` : 'No expenses yet'}</h2></div></div>{expenses.length ? <div className="expense-list expense-list--page">{expenses.map(expense => <div className="expense-row" key={expense.id}><div className={`expense-icon expense-icon--${expense.tone}`}><ReceiptText size={15} /></div><div className="expense-name"><strong>{expense.label}</strong><span>{expense.date} · {expense.recurrence === 'monthly' ? 'monthly' : 'one time'}</span></div><div className="expense-amount"><strong>{expense.amount}</strong><span>{expense.asset}</span></div><button className="expense-delete" aria-label={`Remove ${expense.label}`} onClick={() => setExpenses(current => current.filter(item => item.id !== expense.id))}><Trash2 size={14} /></button></div>)}</div> : <div className="page-empty-state"><ReceiptText size={22} /><strong>Your schedule is empty.</strong><span>Add rent, subscriptions or any recurring commitment to make runway practical.</span></div>}</section></div>
 }
 
-function ScenariosView({ market, wallet, expenses }: { market: MarketState; wallet: WalletState; expenses: Expense[] }) {
+function ScenariosView({ market, wallet, expenses, monthlyBudget }: { market: MarketState; wallet: WalletState; expenses: Expense[]; monthlyBudget: number }) {
+  const dailyBudget = monthlyBudget / DAYS_PER_MONTH
   const portfolio = getLivePortfolio(wallet.snapshot, market)
-  const base = getRunway(portfolio, expenses)
-  const downside = getRunway(portfolio, expenses, 0.2)
+  const base = getRunway(portfolio, expenses, dailyBudget)
+  const downside = getRunway(portfolio, expenses, dailyBudget, 0.2)
   const live = Boolean(wallet.snapshot && portfolio.pricedCount > 0 && base && downside)
-  return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> What if</div><h1>See the <em>trade-offs.</em></h1><p>Compare the runway impact of a SOL price shock using your live wallet and saved expenses.</p></div></div><section className="scenario-grid">{live ? <><article className="dashboard-card scenario-card"><span className="card-kicker">Base plan</span><strong>{base?.days} days</strong><p>Supported wallet value with your current €1,200 monthly budget and saved expense schedule.</p></article><article className="dashboard-card scenario-card scenario-card--amber"><span className="card-kicker">SOL -20%</span><strong>{downside?.downsideDays} days</strong><p>The same plan after reducing the priced SOL portion of your wallet by 20%.</p></article><article className="dashboard-card scenario-card"><span className="card-kicker">Difference</span><strong>{Math.max(0, (base?.days || 0) - (downside?.downsideDays || 0))} days</strong><p>Estimated runway change under this scenario. Unknown tokens stay excluded.</p></article></> : <div className="dashboard-card page-empty-state scenario-empty"><BarChart3 size={22} /><strong>Connect a wallet to run scenarios.</strong><span>This view uses live supported holdings, CoinGecko EUR prices and your saved expense schedule.</span></div>}</section><div className="dashboard-disclaimer"><CircleAlert size={15} /><span>Scenarios are calculations from public wallet data, market prices and your inputs. They are not investment advice.</span></div></div>
+  return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> What if</div><h1>See the <em>trade-offs.</em></h1><p>Compare the runway impact of a SOL price shock using your live wallet and saved expenses.</p></div></div><section className="scenario-grid">{live ? <><article className="dashboard-card scenario-card"><span className="card-kicker">Base plan</span><strong>{base?.days} {dayWord(base?.days ?? 0)}</strong><p>Supported wallet value with your current {formatBudget(monthlyBudget)} monthly budget and saved expense schedule.</p></article><article className="dashboard-card scenario-card scenario-card--amber"><span className="card-kicker">SOL -20%</span><strong>{downside?.downsideDays} {dayWord(downside?.downsideDays ?? 0)}</strong><p>The same plan after reducing the priced SOL portion of your wallet by 20%.</p></article><article className="dashboard-card scenario-card"><span className="card-kicker">Difference</span><strong>{Math.max(0, (base?.days || 0) - (downside?.downsideDays || 0))} {dayWord(Math.max(0, (base?.days || 0) - (downside?.downsideDays || 0)))}</strong><p>Estimated runway change under this scenario. Unknown tokens stay excluded.</p></article></> : <div className="dashboard-card page-empty-state scenario-empty"><BarChart3 size={22} /><strong>Connect a wallet to run scenarios.</strong><span>This view uses live supported holdings, CoinGecko EUR prices and your saved expense schedule.</span></div>}</section><div className="dashboard-disclaimer"><CircleAlert size={15} /><span>Scenarios are calculations from public wallet data, market prices and your inputs. They are not investment advice.</span></div></div>
 }
 
-function SettingsView({ theme, setTheme, wallet }: { theme: 'light' | 'dark'; setTheme: React.Dispatch<React.SetStateAction<'light' | 'dark'>>; wallet: WalletState }) {
-  return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> Preferences</div><h1>Make it <em>yours.</em></h1><p>Control the way Spendable looks and review its privacy boundary.</p></div></div><section className="dashboard-card settings-list"><div className="settings-row"><div className="settings-icon">{theme === 'dark' ? <Moon size={17} /> : <Sun size={17} />}</div><div><strong>Appearance</strong><span>Choose a calm light or dark workspace.</span></div><div className="theme-switcher"><button className={theme === 'light' ? 'theme-button theme-button--active' : 'theme-button'} onClick={() => setTheme('light')}><Sun size={13} /> Light</button><button className={theme === 'dark' ? 'theme-button theme-button--active' : 'theme-button'} onClick={() => setTheme('dark')}><Moon size={13} /> Dark</button></div></div><div className="settings-row"><div className="settings-icon"><Wallet size={17} /></div><div><strong>Wallet access</strong><span>{wallet.address ? `Connected read-only: ${shortAddress(wallet.address)}` : 'No wallet connected. Spendable never requests private wallet material.'}</span></div><span className="settings-status">Read-only</span></div><div className="settings-row"><div className="settings-icon"><CircleAlert size={17} /></div><div><strong>Data sources</strong><span>CoinGecko market data and Solana RPC are used for live valuations. Expense data stays in browser storage.</span></div><span className="settings-status">Transparent</span></div></section></div>
+function BudgetRow({ monthlyBudget, setMonthlyBudget }: { monthlyBudget: number; setMonthlyBudget: (value: number) => void }) {
+  const [draft, setDraft] = useState(String(monthlyBudget))
+  const parsed = Number(draft)
+  const valid = draft.trim() !== '' && Number.isFinite(parsed) && parsed >= 1 && parsed <= 1_000_000
+  return <div className="settings-row"><div className="settings-icon"><CalendarDays size={17} /></div><div><strong>Monthly budget</strong><span>What you plan to spend each month, in euros. Runway divides your wallet value by this. Saved on this device only.</span></div><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="number" min="1" step="0.01" value={draft} onChange={event => setDraft(event.target.value)} aria-label="Monthly budget in euros" style={{ width: 110, padding: '8px 10px', border: '1px solid rgba(128,128,128,.35)', borderRadius: 4, background: 'transparent', color: 'inherit', font: 'inherit' }} /><button className="theme-button theme-button--active" disabled={!valid || parsed === monthlyBudget} onClick={() => setMonthlyBudget(parsed)}>Save</button></div></div>
+}
+
+function SettingsView({ theme, setTheme, wallet, monthlyBudget, setMonthlyBudget }: { theme: 'light' | 'dark'; setTheme: React.Dispatch<React.SetStateAction<'light' | 'dark'>>; wallet: WalletState; monthlyBudget: number; setMonthlyBudget: (value: number) => void }) {
+  return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> Preferences</div><h1>Make it <em>yours.</em></h1><p>Control the way Spendable looks and review its privacy boundary.</p></div></div><section className="dashboard-card settings-list"><div className="settings-row"><div className="settings-icon">{theme === 'dark' ? <Moon size={17} /> : <Sun size={17} />}</div><div><strong>Appearance</strong><span>Choose a calm light or dark workspace.</span></div><div className="theme-switcher"><button className={theme === 'light' ? 'theme-button theme-button--active' : 'theme-button'} onClick={() => setTheme('light')}><Sun size={13} /> Light</button><button className={theme === 'dark' ? 'theme-button theme-button--active' : 'theme-button'} onClick={() => setTheme('dark')}><Moon size={13} /> Dark</button></div></div><BudgetRow monthlyBudget={monthlyBudget} setMonthlyBudget={setMonthlyBudget} /><div className="settings-row"><div className="settings-icon"><Wallet size={17} /></div><div><strong>Wallet access</strong><span>{wallet.address ? `Connected read-only: ${shortAddress(wallet.address)}` : 'No wallet connected. Spendable never requests private wallet material.'}</span></div><span className="settings-status">Read-only</span></div><div className="settings-row"><div className="settings-icon"><CircleAlert size={17} /></div><div><strong>Data sources</strong><span>CoinGecko market data and Solana RPC are used for live valuations. Expense data stays in browser storage.</span></div><span className="settings-status">Transparent</span></div></section></div>
 }
 
 function MarketBoard({ market }: { market: MarketState }) {
@@ -426,7 +457,8 @@ function MarketBoard({ market }: { market: MarketState }) {
   return <section className="dashboard-card market-board"><div className="card-header"><div><span className="card-kicker">Live market board</span><h2>Beyond the wallet</h2></div><div className="market-board-actions">{(['All', 'Crypto', 'Tokenized stock'] as const).map(option => <button key={option} className={filter === option ? 'market-filter market-filter--active' : 'market-filter'} onClick={() => setFilter(option)}>{option}</button>)}</div></div><p className="market-board-lede">Track real CoinGecko markets alongside your Solana holdings. These watchlist assets are not added to your wallet valuation unless they are actually present in the connected wallet.</p><div className="market-board-grid">{visible.map(asset => { const change = formatMarketChange(asset.id, market); return <div className="market-asset" key={asset.id}><span className={`market-asset-icon market-asset-icon--${asset.tone}`}>{asset.symbol.slice(0, 1)}</span><div className="market-asset-copy"><strong>{asset.symbol}</strong><span>{asset.name}</span><small>{asset.category}</small></div><div className="market-asset-price"><strong>{formatMarketPrice(asset.id, market)}</strong><span className={change?.startsWith('-') ? 'market-change market-change--down' : 'market-change'}>{change || 'Change unavailable'}</span></div><LineChart size={15} /></div>})}</div><div className="market-board-foot"><span><span className="market-live-dot" /> CoinGecko live market data</span><button onClick={market.refresh} disabled={market.loading}><RefreshCw size={13} className={market.loading ? 'spin' : ''} /> {market.loading ? 'Refreshing' : 'Refresh markets'}</button></div></section>
 }
 
-function RunwayView({ market, wallet, expenses, setExpenses }: { market: MarketState; wallet: WalletState; expenses: Expense[]; setExpenses: React.Dispatch<React.SetStateAction<Expense[]>> }) {
+function RunwayView({ market, wallet, expenses, setExpenses, monthlyBudget }: { market: MarketState; wallet: WalletState; expenses: Expense[]; setExpenses: React.Dispatch<React.SetStateAction<Expense[]>>; monthlyBudget: number }) {
+  const dailyBudget = monthlyBudget / DAYS_PER_MONTH
   const [range, setRange] = useState('90 days')
   const [scenario, setScenario] = useState<'base' | 'sol-downside'>('base')
   const [showExpenseForm, setShowExpenseForm] = useState(false)
@@ -434,15 +466,15 @@ function RunwayView({ market, wallet, expenses, setExpenses }: { market: MarketS
   const portfolio = getLivePortfolio(wallet.snapshot, market)
   const rangeDays = Number(range.replace(' days', ''))
   const scenarioShock = scenario === 'sol-downside' ? 0.2 : 0
-  const runway = getRunway(portfolio, expenses, scenarioShock)
-  const baseRunway = getRunway(portfolio, expenses)
+  const runway = getRunway(portfolio, expenses, dailyBudget, scenarioShock)
+  const baseRunway = getRunway(portfolio, expenses, dailyBudget)
   const hasLiveValuation = Boolean(wallet.snapshot && portfolio.pricedCount > 0)
-  const projection = hasLiveValuation ? buildProjection(portfolio, rangeDays, scenarioShock, expenses) : []
+  const projection = hasLiveValuation ? buildProjection(portfolio, rangeDays, scenarioShock, expenses, dailyBudget) : []
   const chart = projection.length ? getProjectionPath(projection) : null
   const hasLiveRunway = Boolean(hasLiveValuation && runway)
   const walletValue = hasLiveValuation ? formatCurrency(portfolio.total) : '—'
   const runwayDays = hasLiveRunway && runway ? Math.floor(runway.days).toString() : '—'
-  const downsideNote = hasLiveRunway && baseRunway ? `${Math.floor(baseRunway.downsideDays)} days if SOL falls 20%` : 'Connect a wallet for live runway'
+  const downsideNote = hasLiveRunway && baseRunway ? `${Math.floor(baseRunway.downsideDays)} ${dayWord(Math.floor(baseRunway.downsideDays))} if SOL falls 20%` : 'Connect a wallet for live runway'
   const addExpense = (event: React.FormEvent) => {
     event.preventDefault()
     const amountValue = Number(form.amount)
@@ -455,11 +487,11 @@ function RunwayView({ market, wallet, expenses, setExpenses }: { market: MarketS
   }
   const overviewRanking = hasLiveValuation ? buildRanking(portfolio, market) : []
   return <div className="dashboard-content"><div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'long' })}</div><h1>Your wallet, made <em>legible.</em></h1><p>Here is the decision-ready view of your crypto spending plan.</p></div><span className="preview-label"><span /> {marketLabel(market, wallet)}</span></div>
-    <div className="dashboard-metrics"><DashboardMetric label={hasLiveRunway ? 'Live runway' : 'Runway unavailable'} value={runwayDays} suffix={hasLiveRunway ? 'days' : ''} note={downsideNote} tone="green" icon={Gauge} /><DashboardMetric label="Portfolio value" value={walletValue} suffix="" note={hasLiveValuation ? `${portfolio.pricedCount} priced · ${portfolio.unpricedCount} unpriced` : 'Connect a wallet for live valuation'} icon={Wallet} /><DashboardMetric label="Monthly budget" value="€1,200" suffix="" note="€39.42 per day" icon={CalendarDays} /></div>
-    <div className="dashboard-primary-grid"><section className="dashboard-card runway-card"><div className="card-header"><div><span className="card-kicker">Wallet runway</span><h2>{hasLiveRunway ? 'Expense-driven projection' : 'Live projection'}</h2></div><div className="runway-controls"><div className="range-switcher" aria-label="Runway range">{['30 days', '60 days', '90 days'].map(option => <button className={range === option ? 'range-button range-button--active' : 'range-button'} key={option} onClick={() => setRange(option)} disabled={!hasLiveValuation}>{option.replace(' days', 'd')}</button>)}</div><div className="range-switcher" aria-label="Runway scenario"><button className={scenario === 'base' ? 'range-button range-button--active' : 'range-button'} onClick={() => setScenario('base')} disabled={!hasLiveValuation}>Base</button><button className={scenario === 'sol-downside' ? 'range-button range-button--active' : 'range-button'} onClick={() => setScenario('sol-downside')} disabled={!hasLiveValuation}>SOL -20%</button></div></div></div>{chart ? <><div className="runway-chart-large"><div className="chart-y-labels"><span>{formatCompactCurrency(chart.maxBalance)}</span><span>{formatCompactCurrency(chart.maxBalance * .67)}</span><span>{formatCompactCurrency(chart.maxBalance * .33)}</span><span>€0</span></div><div className="large-chart-area"><div className="large-chart-grid"><i /><i /><i /><i /></div><svg viewBox="0 0 800 250" preserveAspectRatio="none" role="img" aria-label={`${scenario === 'base' ? 'Base' : 'SOL downside'} expense-driven wallet projection for ${range}` }><path className="large-chart-fill" d={chart.fill} /><path className="large-chart-line" d={chart.line} />{projection.map((point, index) => <circle key={point.day} cx={chartX(point.day, rangeDays)} cy={chartY(point.balance, chart.maxBalance)} r="5" className={index === projection.length - 1 ? 'chart-point chart-point--end' : 'chart-point'} />)}</svg><div className="large-chart-x"><span>Today</span><span>{Math.round(rangeDays / 3)}d</span><span>{Math.round((rangeDays * 2) / 3)}d</span><span>{rangeDays}d</span></div></div></div><div className="chart-footnote"><span><i className="dot dot--green" /> {scenario === 'base' ? 'Base plan' : 'SOL -20% scenario'}</span><span><i className="dot dot--live" /> Includes €1,200 budget + planned expenses</span><button className="refresh-button" onClick={market.refresh} disabled={market.loading}><RefreshCw size={13} className={market.loading ? 'spin' : ''} /> {market.loading ? 'Refreshing' : 'Refresh data'}</button></div></> : <div className="runway-empty-state"><Wallet size={22} /><strong>Connect a Solana wallet to calculate runway.</strong><span>Spendable uses supported live holdings, CoinGecko EUR prices and your saved expense schedule. It never invents a balance or runway estimate.</span></div>}</section><RecommendationCard live={hasLiveValuation} top={overviewRanking[0]} /></div>
+    <div className="dashboard-metrics"><DashboardMetric label={hasLiveRunway ? 'Live runway' : 'Runway unavailable'} value={runwayDays} suffix={hasLiveRunway ? dayWord(Number(runwayDays)) : ''} note={downsideNote} tone="green" icon={Gauge} /><DashboardMetric label="Portfolio value" value={walletValue} suffix="" note={hasLiveValuation ? `${portfolio.pricedCount} priced · ${portfolio.unpricedCount} unpriced` : 'Connect a wallet for live valuation'} icon={Wallet} /><DashboardMetric label="Monthly budget" value={formatBudget(monthlyBudget)} suffix="" note={`€${dailyBudget.toFixed(2)} per day`} icon={CalendarDays} /></div>
+    <div className="dashboard-primary-grid"><section className="dashboard-card runway-card"><div className="card-header"><div><span className="card-kicker">Wallet runway</span><h2>{hasLiveRunway ? 'Expense-driven projection' : 'Live projection'}</h2></div><div className="runway-controls"><div className="range-switcher" aria-label="Runway range">{['30 days', '60 days', '90 days'].map(option => <button className={range === option ? 'range-button range-button--active' : 'range-button'} key={option} onClick={() => setRange(option)} disabled={!hasLiveValuation}>{option.replace(' days', 'd')}</button>)}</div><div className="range-switcher" aria-label="Runway scenario"><button className={scenario === 'base' ? 'range-button range-button--active' : 'range-button'} onClick={() => setScenario('base')} disabled={!hasLiveValuation}>Base</button><button className={scenario === 'sol-downside' ? 'range-button range-button--active' : 'range-button'} onClick={() => setScenario('sol-downside')} disabled={!hasLiveValuation}>SOL -20%</button></div></div></div>{chart ? <><div className="runway-chart-large"><div className="chart-y-labels"><span>{formatCompactCurrency(chart.maxBalance)}</span><span>{formatCompactCurrency(chart.maxBalance * .67)}</span><span>{formatCompactCurrency(chart.maxBalance * .33)}</span><span>€0</span></div><div className="large-chart-area"><div className="large-chart-grid"><i /><i /><i /><i /></div><svg viewBox="0 0 800 250" preserveAspectRatio="none" role="img" aria-label={`${scenario === 'base' ? 'Base' : 'SOL downside'} expense-driven wallet projection for ${range}` }><path className="large-chart-fill" d={chart.fill} /><path className="large-chart-line" d={chart.line} />{projection.map((point, index) => <circle key={point.day} cx={chartX(point.day, rangeDays)} cy={chartY(point.balance, chart.maxBalance)} r="5" className={index === projection.length - 1 ? 'chart-point chart-point--end' : 'chart-point'} />)}</svg><div className="large-chart-x"><span>Today</span><span>{Math.round(rangeDays / 3)}d</span><span>{Math.round((rangeDays * 2) / 3)}d</span><span>{rangeDays}d</span></div></div></div><div className="chart-footnote"><span><i className="dot dot--green" /> {scenario === 'base' ? 'Base plan' : 'SOL -20% scenario'}</span><span><i className="dot dot--live" /> Includes {formatBudget(monthlyBudget)} budget + planned expenses</span><button className="refresh-button" onClick={market.refresh} disabled={market.loading}><RefreshCw size={13} className={market.loading ? 'spin' : ''} /> {market.loading ? 'Refreshing' : 'Refresh data'}</button></div></> : <div className="runway-empty-state"><Wallet size={22} /><strong>Connect a Solana wallet to calculate runway.</strong><span>Spendable uses supported live holdings, CoinGecko EUR prices and your saved expense schedule. It never invents a balance or runway estimate.</span></div>}</section><RecommendationCard live={hasLiveValuation} top={overviewRanking[0]} /></div>
     <div className="dashboard-secondary-grid"><section className="dashboard-card expenses-card"><div className="card-header"><div><span className="card-kicker">Coming up</span><h2>Planned expenses</h2></div><button className="card-link" onClick={() => setShowExpenseForm(value => !value)}>{showExpenseForm ? 'Close' : 'Manage'} <ArrowRight size={14} /></button></div>{showExpenseForm && <form className="expense-form" onSubmit={addExpense}><label>Name<input value={form.label} onChange={event => setForm({ ...form, label: event.target.value })} placeholder="e.g. Phone bill" /></label><label>Amount (€)<input type="number" min="0.01" step="0.01" value={form.amount} onChange={event => setForm({ ...form, amount: event.target.value })} placeholder="55" /></label><label>Due in (days)<input type="number" min="0" value={form.offsetDays} onChange={event => setForm({ ...form, offsetDays: event.target.value })} /></label><label>Asset<select value={form.asset} onChange={event => setForm({ ...form, asset: event.target.value })}><option>USDC</option><option>SOL</option><option>JUP</option><option>BONK</option></select></label><label>Repeats<select value={form.recurrence} onChange={event => setForm({ ...form, recurrence: event.target.value as Expense['recurrence'] })}><option value="once">One time</option><option value="monthly">Monthly</option></select></label><button className="expense-submit" type="submit">Save expense</button><button className="expense-cancel" type="button" onClick={() => setShowExpenseForm(false)}>Cancel</button></form>}<div className="expense-list">{expenses.map(expense => <div className="expense-row" key={expense.id}><div className={`expense-icon expense-icon--${expense.tone}`}><ReceiptText size={15} /></div><div className="expense-name"><strong>{expense.label}</strong><span>{expense.date} · {expense.recurrence === 'monthly' ? 'monthly' : 'planned'}</span></div><div className="expense-amount"><strong>{expense.amount}</strong><span>{expense.asset}</span></div>{expense.id.startsWith('user-') && <button className="expense-delete" aria-label={`Remove ${expense.label}`} onClick={() => setExpenses(current => current.filter(item => item.id !== expense.id))}><Trash2 size={14} /></button>}</div>)}</div><button className="add-expense" onClick={() => setShowExpenseForm(true)}><span>+</span> Add an expense</button></section><section className="dashboard-card order-preview-card"><div className="card-header"><div><span className="card-kicker">The decision layer</span><h2>Spend order</h2></div><a className="card-link" href="/app/spend-order">View all <ArrowRight size={14} /></a></div><p className="card-lede">Which asset should cover the next expense?</p><div className="order-mini-list">{overviewRanking.length === 0 ? <p className="card-lede">Connect a wallet with supported holdings to see which asset to use first.</p> : overviewRanking.slice(0, 3).map(asset => <MiniOrderRow asset={asset} market={market} portfolio={portfolio} key={asset.id} />)}</div></section></div><MarketBoard market={market} />
     {wallet.error && <div className="wallet-alert"><CircleAlert size={15} /><span>{wallet.error}</span><button onClick={() => void wallet.refresh()}>Retry</button></div>}
-    <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>{hasLiveRunway ? `Runway uses ${formatCurrency(portfolio.total)} of supported holdings divided by a €${DAILY_BUDGET.toFixed(2)} daily budget. Unknown tokens are excluded.` : wallet.snapshot ? 'Wallet connected, but supported live prices are not available for a runway calculation yet.' : 'Connect Phantom for a read-only Solana snapshot. Spendable does not show fabricated wallet balances or runway.'}</span><a href="/">Learn about the data model <ExternalLink size={13} /></a></div>
+    <div className="dashboard-disclaimer"><CircleAlert size={15} /><span>{hasLiveRunway ? `Runway uses ${formatCurrency(portfolio.total)} of supported holdings divided by a €${dailyBudget.toFixed(2)} daily budget. Unknown tokens are excluded.` : wallet.snapshot ? 'Wallet connected, but supported live prices are not available for a runway calculation yet.' : 'Connect Phantom for a read-only Solana snapshot. Spendable does not show fabricated wallet balances or runway.'}</span><a href="/">Learn about the data model <ExternalLink size={13} /></a></div>
   </div>
 }
 
